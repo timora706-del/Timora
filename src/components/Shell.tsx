@@ -1,0 +1,664 @@
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../lib/auth'
+import { useLang } from '../lib/lang'
+import { LANGUAGES, type Language } from '../lib/i18n'
+import { getTheme, THEMES, type ThemeId } from '../lib/themes'
+import { saveProfile, saveSettings, type ProfileType } from '../lib/profile'
+import {
+  countRemainingToday,
+  listTasksForDay,
+  reminderTimeOf,
+  todayStr,
+  type Task,
+} from '../lib/data'
+import TodayTab from './TodayTab'
+import WeekTab from './WeekTab'
+import StudyTab from './StudyTab'
+import RoutinePanel from './RoutinePanel'
+import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
+
+// App shell: fixed header (logo, bell, avatar), bottom-dock navigation,
+// tab placeholders for phase 1, Settings (language / appearance / themes)
+// and the dedicated Account screen (profile, Student/Worker toggle,
+// change password, log out). Tab content (Today, Week, Study, AI Chat,
+// Leaderboard, Social) arrives in later phases.
+
+export type TabId =
+  | 'today'
+  | 'week'
+  | 'study'
+  | 'aiChat'
+  | 'leaderboard'
+  | 'social'
+  | 'settings'
+
+interface ShellProps {
+  night: boolean
+  onNight: (n: boolean) => void
+  themeId: ThemeId
+  onThemeId: (id: ThemeId) => void
+}
+
+export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps) {
+  const { t } = useLang()
+  const { profile, user } = useAuth()
+  const [tab, setTab] = useState<TabId>('today')
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [routineRefreshKey, setRoutineRefreshKey] = useState(0)
+  const [remainingToday, setRemainingToday] = useState(0)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifTasks, setNotifTasks] = useState<Task[]>([])
+
+  // Header bell: today's remaining (undone) tasks, refreshed every 30 s
+  // and whenever the tab or the routine changes.
+  useEffect(() => {
+    if (!user) {
+      setRemainingToday(0)
+      return
+    }
+    let mounted = true
+    const refresh = () => {
+      void countRemainingToday(user.id, todayStr())
+        .then((n) => {
+          if (mounted) setRemainingToday(n)
+        })
+        .catch(() => {
+          /* bell count is best-effort */
+        })
+    }
+    refresh()
+    const id = window.setInterval(refresh, 30000)
+    return () => {
+      mounted = false
+      window.clearInterval(id)
+    }
+  }, [user, tab, routineRefreshKey])
+
+  const openNotifications = () => {
+    if (!user) return
+    void listTasksForDay(user.id, todayStr())
+      .then((tasks) => {
+        setNotifTasks(tasks.filter((tk) => !tk.done))
+        setNotifOpen(true)
+      })
+      .catch(() => {
+        setNotifTasks([])
+        setNotifOpen(true)
+      })
+  }
+
+  const isWorker = profile?.profile_type === 'worker'
+  const initials = (profile?.display_name ?? user?.email ?? 'T')
+    .split(' ')
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+
+  const tabs: { id: TabId; icon: string; label: string }[] = [
+    { id: 'today', icon: '📅', label: t('tabs.today') },
+    { id: 'week', icon: '🗓️', label: t('tabs.week') },
+    { id: 'study', icon: isWorker ? '💼' : '📚', label: t(isWorker ? 'tabs.work' : 'tabs.study') },
+    { id: 'aiChat', icon: '✨', label: t('tabs.aiChat') },
+    { id: 'leaderboard', icon: '🏆', label: t('tabs.leaderboard') },
+    { id: 'social', icon: '👥', label: t('tabs.social') },
+    { id: 'settings', icon: '⚙️', label: t('tabs.settings') },
+  ]
+
+  return (
+    <>
+      <header className="app-header">
+        <div className="logo-mark">T</div>
+        <div className="app-title">
+          {t('app.name')}
+          {profile?.is_creator && <span className="verified-check"> ✓</span>}
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={t('notif.title')}
+          onClick={openNotifications}
+        >
+          🔔
+          {remainingToday > 0 && <span className="badge">{remainingToday}</span>}
+        </button>
+        <button
+          type="button"
+          className="avatar-btn"
+          onClick={() => setAccountOpen(true)}
+          aria-label={t('settings.myAccount')}
+        >
+          {initials}
+        </button>
+      </header>
+
+      <main className="app-main">
+        {accountOpen ? (
+          <AccountScreen onBack={() => setAccountOpen(false)} />
+        ) : tab === 'settings' ? (
+          <SettingsScreen
+            night={night}
+            onNight={onNight}
+            themeId={themeId}
+            onThemeId={onThemeId}
+          />
+        ) : tab === 'today' && user ? (
+          <>
+            <TodayTab userId={user.id} refreshKey={routineRefreshKey} />
+            <RoutinePanel
+              userId={user.id}
+              date={todayStr()}
+              onApplied={() => setRoutineRefreshKey((k) => k + 1)}
+            />
+          </>
+        ) : tab === 'week' && user ? (
+          <WeekTab userId={user.id} />
+        ) : tab === 'study' && user ? (
+          <StudyTab userId={user.id} profileType={profile?.profile_type ?? 'student'} />
+        ) : (
+          <TabPlaceholder tab={tab} />
+        )}
+      </main>
+
+      {notifOpen && (
+        <NotificationsSheet
+          tasks={notifTasks}
+          remaining={remainingToday}
+          onClose={() => setNotifOpen(false)}
+          onOpenToday={() => {
+            setNotifOpen(false)
+            setAccountOpen(false)
+            setTab('today')
+          }}
+        />
+      )}
+
+      <nav className="bottom-dock" aria-label="Tabs">
+        {tabs.map((tb) => (
+          <button
+            key={tb.id}
+            type="button"
+            className={`dock-btn ${tab === tb.id && !accountOpen ? 'active' : ''}`}
+            onClick={() => {
+              setAccountOpen(false)
+              setTab(tb.id)
+            }}
+          >
+            <span className="dock-icon">{tb.icon}</span>
+            <span className="dock-label">{tb.label}</span>
+          </button>
+        ))}
+      </nav>
+    </>
+  )
+}
+
+function TabPlaceholder({ tab }: { tab: TabId }) {
+  const { t } = useLang()
+  const titles: Record<TabId, string> = {
+    today: t('tabs.today'),
+    week: t('tabs.week'),
+    study: t('tabs.study'),
+    aiChat: t('tabs.aiChat'),
+    leaderboard: t('tabs.leaderboard'),
+    social: t('tabs.social'),
+    settings: t('tabs.settings'),
+  }
+  return (
+    <div className="card">
+      <h2>{titles[tab]}</h2>
+      <p>{t('shell.comingSoon')}</p>
+    </div>
+  )
+}
+
+function NotificationsSheet({
+  tasks,
+  remaining,
+  onClose,
+  onOpenToday,
+}: {
+  tasks: Task[]
+  remaining: number
+  onClose: () => void
+  onOpenToday: () => void
+}) {
+  const { t } = useLang()
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="drag-handle" />
+        <div className="row-between">
+          <h2 style={{ margin: 0 }}>{t('notif.title')}</h2>
+          <button type="button" className="mini-btn" onClick={onClose} aria-label={t('common.close')}>
+            ✕
+          </button>
+        </div>
+        <p className="muted">
+          {remaining} {t('notif.remainingToday')}
+        </p>
+        {tasks.length === 0 ? (
+          <p className="muted">{t('notif.none')}</p>
+        ) : (
+          tasks.map((task) => (
+            <button
+              key={task.id}
+              type="button"
+              className="settings-bar"
+              style={{ marginBottom: 8 }}
+              onClick={onOpenToday}
+            >
+              <span className={`cat-dot cat-${task.category}`} />
+              <span className="bar-text">
+                <span className="bar-title">{task.title}</span>
+                {reminderTimeOf(task) && (
+                  <span className="bar-value" style={{ display: 'block' }}>
+                    {reminderTimeOf(task)}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders'
+
+function SettingsScreen({
+  night,
+  onNight,
+  themeId,
+  onThemeId,
+}: {
+  night: boolean
+  onNight: (n: boolean) => void
+  themeId: ThemeId
+  onThemeId: (id: ThemeId) => void
+}) {
+  const { t, lang, setLang } = useLang()
+  const { user } = useAuth()
+  const [view, setView] = useState<SettingsView>('menu')
+
+  const persist = async (patch: Parameters<typeof saveSettings>[1]) => {
+    if (user) {
+      try {
+        await saveSettings(user.id, patch)
+      } catch {
+        /* settings save is best-effort in phase 1 */
+      }
+    }
+  }
+
+  const changeLang = (l: Language) => {
+    setLang(l)
+    void persist({ language: l })
+  }
+  const changeNight = (n: boolean) => {
+    onNight(n)
+    void persist({ appearance: n ? 'night' : 'day' })
+  }
+  const changeTheme = (id: ThemeId) => {
+    onThemeId(id)
+    void persist({ theme_id: id })
+  }
+
+  const chevron = lang === 'ar' ? '‹' : '›'
+
+  if (view === 'language') {
+    return (
+      <div>
+        <button type="button" className="link-btn" onClick={() => setView('menu')}>
+          {chevron === '›' ? '‹' : '›'} {t('common.back')}
+        </button>
+        <div className="card">
+          <h2>{t('settings.language')}</h2>
+          <div className="segmented" style={{ flexDirection: 'column' }}>
+            {LANGUAGES.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                className={lang === l.id ? 'selected' : ''}
+                onClick={() => changeLang(l.id)}
+              >
+                {l.native}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (view === 'appearance') {
+    return (
+      <div>
+        <button type="button" className="link-btn" onClick={() => setView('menu')}>
+          {chevron === '›' ? '‹' : '›'} {t('common.back')}
+        </button>
+        <div className="card">
+          <h2>{t('settings.appearance')}</h2>
+          <div className="segmented">
+            <button
+              type="button"
+              className={!night ? 'selected' : ''}
+              onClick={() => changeNight(false)}
+            >
+              ☀️ {t('settings.day')}
+            </button>
+            <button
+              type="button"
+              className={night ? 'selected' : ''}
+              onClick={() => changeNight(true)}
+            >
+              🌙 {t('settings.night')}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (view === 'themes') {
+    return (
+      <div>
+        <button type="button" className="link-btn" onClick={() => setView('menu')}>
+          {chevron === '›' ? '‹' : '›'} {t('common.back')}
+        </button>
+        <div className="card">
+          <h2>{t('settings.colourThemes')}</h2>
+          <div className="theme-grid">
+            {THEMES.map((th) => (
+              <button
+                key={th.id}
+                type="button"
+                className={`theme-card ${themeId === th.id ? 'selected' : ''}`}
+                onClick={() => changeTheme(th.id)}
+              >
+                <span className="swatches">
+                  <span style={{ background: th.roles.deep }} />
+                  <span style={{ background: th.roles.main }} />
+                  <span style={{ background: th.roles.vivid }} />
+                  <span style={{ background: th.roles.pale }} />
+                </span>
+                <span className="theme-name">
+                  {t(`themes.${th.id}`)}
+                  {themeId === th.id ? ' ✓' : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn secondary mt-16"
+            onClick={() => changeTheme('midnight-ocean')}
+          >
+            {t('settings.resetTheme')}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (view === 'reminders') {
+    return (
+      <div>
+        <button type="button" className="link-btn" onClick={() => setView('menu')}>
+          {chevron === '›' ? '‹' : '›'} {t('common.back')}
+        </button>
+        <div className="card">
+          <h2>{t('settings.reminders')}</h2>
+          <p>{t('shell.comingSoon')}</p>
+        </div>
+      </div>
+    )
+  }
+
+  const theme = getTheme(themeId)
+  const bars: { view: SettingsView; icon: string; title: string; value: string }[] = [
+    {
+      view: 'language',
+      icon: '🌐',
+      title: t('settings.language'),
+      value: LANGUAGES.find((l) => l.id === lang)?.native ?? lang,
+    },
+    {
+      view: 'appearance',
+      icon: night ? '🌙' : '☀️',
+      title: t('settings.appearance'),
+      value: night ? t('settings.night') : t('settings.day'),
+    },
+    {
+      view: 'themes',
+      icon: '🎨',
+      title: t('settings.colourThemes'),
+      value: t(`themes.${theme.id}`),
+    },
+    {
+      view: 'reminders',
+      icon: '🔔',
+      title: t('settings.reminders'),
+      value: '',
+    },
+  ]
+
+  return (
+    <div>
+      <h2 style={{ margin: '4px 0 14px' }}>{t('tabs.settings')}</h2>
+      <div className="settings-list">
+        {bars.map((b) => (
+          <button
+            key={b.view}
+            type="button"
+            className="settings-bar"
+            onClick={() => setView(b.view)}
+          >
+            <span className="bar-icon">{b.icon}</span>
+            <span className="bar-text">
+              <span className="bar-title">{b.title}</span>
+              {b.value && <span className="bar-value" style={{ display: 'block' }}>{b.value}</span>}
+            </span>
+            <span className="bar-chevron">{chevron}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AccountScreen({ onBack }: { onBack: () => void }) {
+  const { t, lang } = useLang()
+  const { profile, user, signOut, changePassword, refreshProfile } = useAuth()
+  const [profileType, setProfileType] = useState<ProfileType>(
+    profile?.profile_type ?? 'student',
+  )
+  const [showChangePw, setShowChangePw] = useState(false)
+  const [currentPw, setCurrentPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [confirmPw, setConfirmPw] = useState('')
+  const [errorKey, setErrorKey] = useState<string | null>(null)
+  const [pwDone, setPwDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const captchaRef = useRef<HCaptchaFieldHandle | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+
+  const switchType = async (pt: ProfileType) => {
+    setProfileType(pt)
+    if (!user) return
+    try {
+      await saveProfile(user.id, { profile_type: pt })
+      await refreshProfile()
+    } catch {
+      /* best-effort in phase 1 */
+    }
+  }
+
+  const submitChangePw = async () => {
+    if (newPw !== confirmPw) {
+      setErrorKey('auth.passwordsDontMatch')
+      return
+    }
+    if (newPw.length < 12) {
+      setErrorKey('auth.weakPassword')
+      return
+    }
+    if (!captchaToken) {
+      setErrorKey('auth.fillCaptcha')
+      return
+    }
+    setBusy(true)
+    setErrorKey(null)
+    const res = await changePassword(currentPw, newPw, captchaToken)
+    captchaRef.current?.reset()
+    setBusy(false)
+    if (!res.ok) {
+      setErrorKey(res.errorKey ?? 'auth.somethingWrong')
+      return
+    }
+    setPwDone(true)
+    setCurrentPw('')
+    setNewPw('')
+    setConfirmPw('')
+  }
+
+  return (
+    <div>
+      <button type="button" className="link-btn" onClick={onBack}>
+        {lang === 'ar' ? '›' : '‹'} {t('common.back')}
+      </button>
+      <div className="card">
+        <h2>
+          {profile?.display_name ?? user?.email}
+          {profile?.is_creator && <span className="verified-check"> ✓</span>}
+        </h2>
+        {profile?.username && <p>@{profile.username}</p>}
+        <p>{user?.email}</p>
+        {profile?.phone && <p>{profile.phone}</p>}
+        {profile?.is_creator && (
+          <p>
+            <span className="badge-creator">★ {t('creator.badge')}</span>{' '}
+            <span className="badge-creator">{t('creator.professional')}</span>
+          </p>
+        )}
+        <p className="muted">{t('auth.signedIn')}</p>
+      </div>
+
+      <div className="card">
+        <h2>{t('auth.profileType')}</h2>
+        <div className="segmented">
+          <button
+            type="button"
+            className={profileType === 'student' ? 'selected' : ''}
+            onClick={() => void switchType('student')}
+          >
+            {t('auth.student')}
+          </button>
+          <button
+            type="button"
+            className={profileType === 'worker' ? 'selected' : ''}
+            onClick={() => void switchType('worker')}
+          >
+            {t('auth.worker')}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2>{t('auth.changePassword')}</h2>
+        {pwDone ? (
+          <div className="success-box">{t('auth.passwordUpdated')}</div>
+        ) : showChangePw ? (
+          <>
+            {errorKey && <div className="error-box">{t(errorKey)}</div>}
+            <div className="field">
+              <label htmlFor="acc-current-pw">{t('auth.currentPassword')}</label>
+              <input
+                id="acc-current-pw"
+                className="text-input"
+                type="password"
+                autoComplete="current-password"
+                value={currentPw}
+                disabled={busy}
+                onChange={(e) => setCurrentPw(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="acc-new-pw">{t('auth.newPassword')}</label>
+              <input
+                id="acc-new-pw"
+                className="text-input"
+                type="password"
+                autoComplete="new-password"
+                value={newPw}
+                disabled={busy}
+                onChange={(e) => setNewPw(e.target.value)}
+              />
+              <div className="hint">{t('auth.passwordHint')}</div>
+            </div>
+            <div className="field">
+              <label htmlFor="acc-confirm-pw">{t('auth.confirmPassword')}</label>
+              <input
+                id="acc-confirm-pw"
+                className="text-input"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPw}
+                disabled={busy}
+                onChange={(e) => setConfirmPw(e.target.value)}
+              />
+            </div>
+            <HCaptchaField
+              ref={captchaRef}
+              onToken={setCaptchaToken}
+              language={lang}
+            />
+            <button
+              type="button"
+              className="btn mt-8"
+              disabled={busy || !currentPw || !newPw || !confirmPw}
+              onClick={() => void submitChangePw()}
+            >
+              {t('common.save')}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                setShowChangePw(false)
+                setErrorKey(null)
+              }}
+            >
+              {t('common.cancel')}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => setShowChangePw(true)}
+          >
+            {t('auth.changePassword')}
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className="btn danger"
+        onClick={() => {
+          if (confirmLogout) void signOut()
+          else {
+            setConfirmLogout(true)
+            window.setTimeout(() => setConfirmLogout(false), 4000)
+          }
+        }}
+      >
+        {confirmLogout ? t('account.logOutConfirm') : t('auth.signOut')}
+      </button>
+    </div>
+  )
+}
