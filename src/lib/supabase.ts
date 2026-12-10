@@ -3,8 +3,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 // Supabase connection is configured only through build-time env vars.
 // The publishable (anon) key is client-safe; it is NOT a secret.
 // The service-role key must never appear here or anywhere in this repo.
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+// A malformed URL must NOT crash the app: createClient throws on a bad URL,
+// which would blank the whole page, so validate first and treat a bad value
+// as "not configured" (the app then shows the not-connected banner instead).
+const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const url =
+  rawUrl && /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : undefined
 
 export const supabaseConfigured = Boolean(url && anonKey)
 
