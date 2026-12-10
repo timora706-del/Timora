@@ -47,7 +47,9 @@ function toUi(row: AiChatMessage): UiMessage {
 }
 
 function buildFallback(lang: AiLanguage, ctx: ChatContext): string {
-  const t = (key: string) => translate(lang, key)
+  // The own-data fallback has no Darija strings; use Fusha for it.
+  const t = (key: string) =>
+    translate(lang === 'darija' ? 'ar' : lang, key)
   const lines: string[] = [t('aiChat.fallbackIntro')]
   const remaining = ctx.tasksToday.filter((task) => !task.done)
   if (ctx.tasksToday.length === 0) {
@@ -199,7 +201,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
       // AI unavailable: labelled answer from the user's own data.
       const fallbackText = ctx
         ? buildFallback(detected, ctx)
-        : translate(detected, 'aiChat.failed')
+        : translate(detected === 'darija' ? 'ar' : detected, 'aiChat.failed')
       const stored = FALLBACK_PREFIX + fallbackText
       const assistantMsg = await persist('assistant', stored, detected, true)
       setMessages((prev) => [...prev, assistantMsg])

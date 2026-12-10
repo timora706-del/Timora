@@ -6,7 +6,7 @@ import { AI_FUNCTION_URL, supabase, supabaseAnonKey } from './supabase'
 // { ok:true, result } or { ok:false, error }. No Gemini key in the client.
 
 export type AiAction = 'generateRoutine' | 'askStudyAi' | 'chatWithAi'
-export type AiLanguage = 'en' | 'fr' | 'ar'
+export type AiLanguage = 'en' | 'fr' | 'ar' | 'darija'
 
 const DEFAULT_TIMEOUT_MS = 40000
 export const CHAT_TIMEOUT_MS = 35000 // client hard deadline for AI Chat
@@ -18,21 +18,35 @@ export const FALLBACK_PREFIX = '⟦fallback⟧'
 const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/
 
 // Latin-script Darija words (distinctive; "3/7/9" spellings included).
-// Checked before French so Darija written in Latin letters gets a Fusha
-// reply, per the spec. Words are matched whole (space-padded).
+// Words are matched whole (space-padded). Short words that are also
+// English or French words ('ma', 'had', 'hit') are deliberately NOT here.
 const DARIJA_WORDS = [
-  'chno', 'kifach', 'kifash', 'kif', 'ach', 'bghit', 'bghiti', 'dyal', 'dial',
+  'chno', 'shno', 'kifach', 'kifash', 'kif', 'ach', 'ax', 'bghit', 'bghiti',
+  'bghayt', 'bghayti', 'dyal', 'dial', 'dyali', 'dyalk', 'dyalou', 'dyalna',
   '3la', '3lach', '3afak', '3ndi', '3andek', '3andha', '3andou', '3lik', '3likoum',
   '7it', '7aja', 'wach', 'm3a', 'm3ak', 'm3alem', 'm3lich', 'ma3lich', 'b7al',
-  'daba', 'kayn', 'kayna', 'ch7al', 'chhal', 'rani', 'nta', 'nti',
-  'hadi', 'mzyan', 'mzyana', 'safi', 'wakha', 'zid', 'ghadi',
-  'bzaf', 'chwiya', 'lyoum', 'gheda', 'bar7', 'achno', 'chkon',
+  'daba', 'db', 'kayn', 'kayna', 'makayn', 'ch7al', 'chhal', 'rani', 'nta', 'nti',
+  'hadi', 'hna', 'hnaya', 'ntoma', 'homa', 'hadak', 'hadik', 'temma',
+  'mzyan', 'mzyana', 'safi', 'wakha', 'zid', 'ghadi',
+  'bzaf', 'chwiya', 'lyoum', 'gheda', 'bar7', 'achno', 'chkon', 'shkon',
   '9ol', '9oli', '5dam', 'khdam', 'liya', 'darti', '9raya',
-  's7i7', 'walou', 'finahowa', 'malek', 'labas', 'kidayr',
-  'salam', 'salamo', 'ahla', 'ahlan', 'marhba', 'marhaba',
+  's7i7', 'walou', 'walo', 'hala', 'finahowa', 'malek', 'malki', 'labas', 'kidayr',
+  'kidayra', 'salam', 'salamo', 'ahla', 'ahlan', 'marhba', 'marhaba',
   'shukran', 'choukran', 'chokran', 'hamdoullah', 'hamdullah',
   'inchallah', 'inshallah', 'yak', 'rah', 'ghir', 'hta', 'koulchi',
-  'sava', 'cv', 'saha', 'zwin', 'zwina',
+  'sava', 'cv', 'saha', 'zwin', 'zwina', 'wa', 'fin', 'ltaht', 'ltahta',
+  'lfou9', 'lfouk', 'sahbi', 'sahbti', 'khoya', 'khti', 'drari', 'bnadem',
+  'wesh', 'aji', 'yalah', 'yalla', 'dima', 'walakin', 'khass', 'khassni',
+  'kanbghi', 'nbghi', 'nsawlak', 'nsawlek', 'mnin', 'andek',
+  'fham', 'fhamni', 'tfham', 'katfham', 'kagol', 'kangol', 'katgol', 'golt', 'gol',
+]
+
+// Arabic-script Darija markers (strong, distinctive words). Plain Fusha
+// text without these markers maps to 'ar'.
+const DARIJA_ARABIC_MARKERS = [
+  'ديال', 'بغيت', 'بغيتي', 'كاين', 'كاينة', 'شنو', 'علاش', 'دابا', 'واش',
+  'فين', 'كيفاش', 'مزيان', 'مزيانة', 'صافي', 'واخا', 'شحال', 'راني',
+  'هادي', 'هادا', 'نتا', 'نتي', 'ليا', 'مالك', 'كيدير', 'كيدايرة', 'منين',
 ]
 
 // French words (distinctive; matched whole). Accented characters alone
@@ -55,20 +69,34 @@ const FRENCH_WORDS = [
 ]
 
 /**
- * Detect the language of one message (en/fr/ar). Darija — in Arabic
- * letters or Latin letters — maps to 'ar' (the server answers in Fusha).
- * Short or ambiguous text falls back to the app language.
+ * Detect the language of one message. Darija — in Arabic letters or Latin
+ * letters — maps to 'darija' (the server answers in Darija); plain Fusha
+ * maps to 'ar'. Latin-script detection is scored (Darija words vs French
+ * words, accents count for French, a word with a 3/5/7/9 in it counts for
+ * Darija) because a single-word first match misses short messages like
+ * "ma hala ma walo". Short or ambiguous text falls back to the app language.
  */
 export function detectLanguage(text: string, fallback: AiLanguage): AiLanguage {
   const trimmed = text.trim()
   if (!trimmed) return fallback
-  if (ARABIC_SCRIPT.test(trimmed)) return 'ar'
-  const padded = ` ${trimmed.toLowerCase().replace(/[’']/g, "'")} `
-  const hasWord = (words: string[]): boolean =>
-    words.some((w) => padded.includes(` ${w} `))
-  if (hasWord(DARIJA_WORDS)) return 'ar'
-  if (/[àâäéèêëîïôöùûüç]/.test(trimmed.toLowerCase())) return 'fr'
-  if (hasWord(FRENCH_WORDS)) return 'fr'
+  if (ARABIC_SCRIPT.test(trimmed)) {
+    return DARIJA_ARABIC_MARKERS.some((m) => trimmed.includes(m))
+      ? 'darija'
+      : 'ar'
+  }
+  const lower = trimmed.toLowerCase()
+  const padded = ` ${lower.replace(/[’']/g, "'")} `
+  const countWords = (words: string[]): number =>
+    words.reduce((n, w) => n + (padded.includes(` ${w} `) ? 1 : 0), 0)
+  // A Latin word with a digit in it (3raft, 9raya, 7aja, ma3lich) is
+  // Darija: French and English do not spell words with 3/5/7/9.
+  const hasDigitWord = /[a-z]*[3579][a-z]+/i.test(trimmed)
+  const darijaScore = countWords(DARIJA_WORDS) + (hasDigitWord ? 2 : 0)
+  const frenchScore =
+    countWords(FRENCH_WORDS) +
+    (/[àâäéèêëîïôöùûüç]/.test(lower) ? 2 : 0)
+  if (darijaScore > 0 && darijaScore >= frenchScore) return 'darija'
+  if (frenchScore > 0 && frenchScore > darijaScore) return 'fr'
   return fallback
 }
 
