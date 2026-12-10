@@ -643,11 +643,18 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 
 /* ---------- AI Chat (full-screen tab) ---------- */
 .ai-chat {
-  flex: 1;
-  min-height: 0;
-  /* Bounded height: without it the chat grows with its content, the
-     messages area never overflows, and the conversation cannot be
-     scrolled (the drag is swallowed by overscroll-behavior: contain). */
+  /* Fixed full-screen layer: the chat can never be scrolled away by the
+     page, the messages area scrolls inside it, and the writing box stays
+     pinned at the visible bottom (above the keyboard when it resizes
+     the view). Bounded height is what makes the messages area scroll. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  z-index: 50;
   height: 100vh;
   height: 100dvh;
   display: flex;

@@ -98,6 +98,10 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const busyRef = useRef(false)
+  const queueRef = useRef<string[]>([])
+  // Auto-scroll only when the user is already near the bottom, so new
+  // messages never yank her away while she reads older ones.
+  const nearBottomRef = useRef(true)
   const messagesRef = useRef<UiMessage[]>([])
   messagesRef.current = messages
 
@@ -117,7 +121,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
 
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight
   }, [messages, busy])
 
   useEffect(() => {
@@ -150,7 +154,14 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
 
   async function send(rawText: string): Promise<void> {
     const text = rawText.trim()
-    if (!text || busyRef.current) return
+    if (!text) return
+    // Never block typing: while the AI answers, queue the message and
+    // send it right after the reply instead of dropping it.
+    if (busyRef.current) {
+      queueRef.current.push(text)
+      setInput('')
+      return
+    }
     busyRef.current = true
     setBusy(true)
     setInput('')
@@ -195,6 +206,8 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
     } finally {
       busyRef.current = false
       setBusy(false)
+      const next = queueRef.current.shift()
+      if (next) void send(next)
     }
   }
 
@@ -236,7 +249,15 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
       )}
       {loadError && <div className="error-box">{t('common.loadError')}</div>}
 
-      <div className="ai-chat-messages" ref={scrollRef}>
+      <div
+        className="ai-chat-messages"
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          nearBottomRef.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 120
+        }}
+      >
         {empty && !busy && (
           <div className="ai-intro">
             <img className="ai-intro-logo" src="/timora-logo.svg" alt="Timora" />
@@ -292,13 +313,12 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
           onChange={(e) => setInput(e.target.value)}
           placeholder={t('aiChat.placeholder')}
           aria-label={t('aiChat.placeholder')}
-          disabled={busy}
           autoComplete="off"
         />
         <button
           type="submit"
           className="send-btn"
-          disabled={!input.trim() || busy}
+          disabled={!input.trim()}
           aria-label={t('aiChat.send')}
         >
           ➤
