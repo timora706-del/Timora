@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLang } from '../lib/lang'
+import StudyAssistant from './StudyAssistant'
 import {
   STUDENT_KINDS,
   WORKER_KINDS,
@@ -551,7 +552,15 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
         )}
       </section>
 
-      {/* 2. Focus Mode */}
+      {/* 2. AI Study / Work Assistant */}
+      <StudyAssistant
+        userId={userId}
+        profileType={profileType}
+        lessons={lessons}
+        onSummarySaved={() => void loadAll()}
+      />
+
+      {/* 3. Focus Mode */}
       <section className="card" aria-label={t('focus.title')}>
         <h2>{t('focus.title')}</h2>
         <div className="focus-circle-wrap">
@@ -628,7 +637,7 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
         </p>
       </section>
 
-      {/* 3. Hobbies */}
+      {/* 4. Hobbies */}
       <section className="card" aria-label={t('hobbies.title')}>
         <h2>{t('hobbies.title')}</h2>
         {habits.length === 0 ? (
@@ -714,7 +723,7 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
         </button>
       </section>
 
-      {/* 4. Mood */}
+      {/* 5. Mood */}
       <section className="card" aria-label={t('mood.title')}>
         <h2>{t('mood.title')}</h2>
         <p>{t('mood.howAreYou')}</p>
@@ -757,7 +766,7 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
         {moodSaved && <p className="success-box mt-8">{t('mood.saved')}</p>}
       </section>
 
-      {/* 5. Places */}
+      {/* 6. Places */}
       <section className="card" aria-label={t('places.title')}>
         <div className="row-between">
           <h2>{t('places.title')}</h2>
@@ -812,7 +821,7 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
         )}
       </section>
 
-      {/* 6. Progress Report */}
+      {/* 7. Progress Report */}
       <section className="card" aria-label={t('progress.title')}>
         <h2>{t('progress.title')}</h2>
         <p className="muted">{t('progress.thisWeek')}</p>

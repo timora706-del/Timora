@@ -644,3 +644,112 @@ export async function applyRoutineBlocks(
   if (error) throw error
   return (data ?? []) as Task[]
 }
+
+// ---------- AI Chat (ai_chat_messages) ----------
+
+export type AiChatRole = 'user' | 'assistant'
+
+export interface AiChatMessage {
+  id: number
+  user_id: string
+  role: AiChatRole
+  text: string
+  detected_lang: 'en' | 'fr' | 'ar' | null
+  created_at: string
+}
+
+export async function listAiChatMessages(userId: string): Promise<AiChatMessage[]> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('ai_chat_messages')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as AiChatMessage[]
+}
+
+export async function insertAiChatMessage(
+  userId: string,
+  role: AiChatRole,
+  text: string,
+  detectedLang: 'en' | 'fr' | 'ar',
+): Promise<AiChatMessage> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('ai_chat_messages')
+    .insert({ user_id: userId, role, text, detected_lang: detectedLang })
+    .select()
+    .single()
+  if (error) throw error
+  return data as AiChatMessage
+}
+
+export async function deleteAiChatMessages(userId: string): Promise<void> {
+  const client = requireClient()
+  const { error } = await client
+    .from('ai_chat_messages')
+    .delete()
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+// ---------- AI Chat context (real user data for chatWithAi) ----------
+//
+// Points and level are NOT included: the points formula / level
+// thresholds are undefined in the sources (spec §11.6), so the app must
+// not invent them. The context carries what is computable today:
+// tasks, lessons/exams, hobbies, mood and focus minutes.
+
+export interface ChatContext {
+  today: string
+  tasksToday: { title: string; done: boolean; time: string | null }[]
+  tasksDoneToday: number
+  upcomingLessons: { title: string; subject: string; kind: string; due_date: string }[]
+  upcomingExams: { title: string; subject: string; due_date: string }[]
+  hobbies: { name: string; doneToday: boolean }[]
+  moodToday: number | null
+  focusMinutesWeek: number
+  hobbiesDoneWeek: number
+}
+
+export async function getChatContext(userId: string): Promise<ChatContext> {
+  const today = todayStr()
+  const weekStart = weekStartStr(today)
+  const weekEnd = addDaysStr(weekStart, 6)
+  const [tasks, lessons, habits, logsToday, logsWeek, mood, focus] = await Promise.all([
+    listTasksForDay(userId, today),
+    listLessons(userId),
+    listHabits(userId),
+    listHabitLogs(userId, today, today),
+    listHabitLogs(userId, weekStart, weekEnd),
+    getMood(userId, today),
+    listFocusSessions(userId, weekStart, weekEnd),
+  ])
+  const upcoming = lessons
+    .filter((l) => l.due_date >= today && l.status !== 'termine')
+    .slice(0, 8)
+  return {
+    today,
+    tasksToday: tasks.map((t) => ({ title: t.title, done: t.done, time: t.start_time })),
+    tasksDoneToday: tasks.filter((t) => t.done).length,
+    upcomingLessons: upcoming.map((l) => ({
+      title: l.title,
+      subject: l.subject,
+      kind: l.kind,
+      due_date: l.due_date,
+    })),
+    upcomingExams: upcoming
+      .filter((l) => l.kind === 'examen')
+      .slice(0, 5)
+      .map((l) => ({ title: l.title, subject: l.subject, due_date: l.due_date })),
+    hobbies: habits.map((h) => ({
+      name: h.name,
+      doneToday: logsToday.some((log) => log.habit_id === h.id && log.done),
+    })),
+    moodToday: mood?.mood ?? null,
+    focusMinutesWeek: focus.reduce((sum, s) => sum + s.minutes, 0),
+    hobbiesDoneWeek: logsWeek.filter((log) => log.done).length,
+  }
+}

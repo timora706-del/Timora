@@ -9,15 +9,19 @@ project is the public route.
 
 **Production:** https://timora-8zl.pages.dev (Cloudflare Pages, auto-deploys from `main`).
 
-## Status — Phase 2 (2026-12-10)
+## Status — Phase 3 (2026-12-10)
 
-**Built in Phase 2:** Today / Week / Study & Work tabs (tasks, lessons,
-Focus Mode, Hobbies, Mood, Places, Progress Report) and Routine
-Intelligente, plus the real blue T logo in the header and favicon.
+**Built in Phase 3:** AI Chat tab (full-screen chat, saved history in
+`ai_chat_messages`, suggestions, typing indicator, delete conversation,
+35 s deadline with a labelled own-data fallback, per-message language
+auto-detection — Darija → Fusha reply) and the AI Study/Work Assistant
+inside the Study/Work tab (Explain, 5-question Quiz, Flashcards, Revision
+plan, saveable as summaries for Students only), both wired to the
+`timora-ai` Edge Function with the signed-in user's JWT.
 
-**Still to build (later phases):** AI Chat, Study Assistant, Leaderboard,
-Social (@username search, follow requests, groups, chat, posts, games), push
-notifications, and the `timora-push` Edge Function + Supabase Cron.
+**Still to build (later phases):** Leaderboard, Social (@username search,
+follow requests, groups, chat, posts, games), push notifications, and the
+`timora-push` Edge Function + Supabase Cron.
 
 ## Setup
 

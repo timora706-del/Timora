@@ -14,6 +14,7 @@ import {
 import TodayTab from './TodayTab'
 import WeekTab from './WeekTab'
 import StudyTab from './StudyTab'
+import AiChatTab from './AiChatTab'
 import RoutinePanel from './RoutinePanel'
 import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
 
@@ -44,6 +45,8 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
   const { profile, user } = useAuth()
   const [tab, setTab] = useState<TabId>('today')
   const [accountOpen, setAccountOpen] = useState(false)
+  // AI Chat is full-screen (no header, no dock): remember where to go back.
+  const [chatReturnTab, setChatReturnTab] = useState<TabId>('today')
   const [routineRefreshKey, setRoutineRefreshKey] = useState(0)
   const [remainingToday, setRemainingToday] = useState(0)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -105,6 +108,12 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
     { id: 'social', icon: '👥', label: t('tabs.social') },
     { id: 'settings', icon: '⚙️', label: t('tabs.settings') },
   ]
+
+  // AI Chat takes the whole app screen: header and bottom dock hidden,
+  // writing box pinned at the bottom; Back returns to the previous tab.
+  if (tab === 'aiChat' && user) {
+    return <AiChatTab userId={user.id} onBack={() => setTab(chatReturnTab)} />
+  }
 
   return (
     <>
@@ -182,6 +191,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
             className={`dock-btn ${tab === tb.id && !accountOpen ? 'active' : ''}`}
             onClick={() => {
               setAccountOpen(false)
+              if (tb.id === 'aiChat') setChatReturnTab(tab)
               setTab(tb.id)
             }}
           >
