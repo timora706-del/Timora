@@ -109,7 +109,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
   return (
     <>
       <header className="app-header">
-        <div className="logo-mark">T</div>
+        <img className="logo-mark" src="/timora-logo.svg" alt="Timora" />
         <div className="app-title">
           {t('app.name')}
           {profile?.is_creator && <span className="verified-check"> ✓</span>}
