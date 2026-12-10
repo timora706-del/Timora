@@ -21,14 +21,18 @@ const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/
 // Checked before French so Darija written in Latin letters gets a Fusha
 // reply, per the spec. Words are matched whole (space-padded).
 const DARIJA_WORDS = [
-  'chno', 'kifach', 'kifash', 'bghit', 'bghiti', 'dyal', 'dial',
-  '3la', '3lach', '3afak', '3ndi', '3andek', '3andha', '3andou',
-  '7it', '7aja', 'wach', 'm3a', 'm3ak', 'm3alem', 'b7al',
+  'chno', 'kifach', 'kifash', 'kif', 'ach', 'bghit', 'bghiti', 'dyal', 'dial',
+  '3la', '3lach', '3afak', '3ndi', '3andek', '3andha', '3andou', '3lik', '3likoum',
+  '7it', '7aja', 'wach', 'm3a', 'm3ak', 'm3alem', 'm3lich', 'ma3lich', 'b7al',
   'daba', 'kayn', 'kayna', 'ch7al', 'chhal', 'rani', 'nta', 'nti',
   'hadi', 'mzyan', 'mzyana', 'safi', 'wakha', 'zid', 'ghadi',
   'bzaf', 'chwiya', 'lyoum', 'gheda', 'bar7', 'achno', 'chkon',
   '9ol', '9oli', '5dam', 'khdam', 'liya', 'darti', '9raya',
   's7i7', 'walou', 'finahowa', 'malek', 'labas', 'kidayr',
+  'salam', 'salamo', 'ahla', 'ahlan', 'marhba', 'marhaba',
+  'shukran', 'choukran', 'chokran', 'hamdoullah', 'hamdullah',
+  'inchallah', 'inshallah', 'yak', 'rah', 'ghir', 'hta', 'koulchi',
+  'sava', 'cv', 'saha', 'zwin', 'zwina',
 ]
 
 // French words (distinctive; matched whole). Accented characters alone
