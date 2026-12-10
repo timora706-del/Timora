@@ -645,6 +645,11 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .ai-chat {
   flex: 1;
   min-height: 0;
+  /* Bounded height: without it the chat grows with its content, the
+     messages area never overflows, and the conversation cannot be
+     scrolled (the drag is swallowed by overscroll-behavior: contain). */
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
