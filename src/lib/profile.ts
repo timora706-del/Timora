@@ -37,8 +37,8 @@ export interface UserSettings {
 }
 
 // The AI companion's name, changeable by the user in Settings.
-// Falls back to Jilali when nothing was chosen yet.
-export const DEFAULT_ASSISTANT_NAME = 'Jilali'
+// Falls back to Timora when nothing was chosen yet.
+export const DEFAULT_ASSISTANT_NAME = 'Timora'
 export function assistantNameOf(
   settings: UserSettings | null | undefined,
 ): string {

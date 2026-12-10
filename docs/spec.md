@@ -74,10 +74,10 @@ nouveautés slide; the five files never enumerate the dock exactly (see §11).
 
 ### 2.5 Leaderboard (own tab)
 - Ranking by points, podium (gold/silver/bronze) for the top 3. Includes all Social people (0 pts if none) in its own tab only.
-- **Points:** earned per accomplishment — completing a task, a focus session, a study item, a hobby. **8 levels, 13 badges** to unlock. Points/badges are visible only with the Leaderboard.
+- **Points:** earned per accomplishment — task done 10, focus session 15, lesson/revision done 10, hobby done 5 **[confirmed 2026-12-10]**. **8 levels** (one per 100 points), **13 badges** (tasks 1/10/50, focus 1/10/25, hobbies 1/10, lessons 1/10, points 100/500, level 8). Points/badges are visible only with the Leaderboard.
 - **Weekly reward:** #1 each week gets a weekly certificate + title "Star of the Week" with a gold star.
 - Owner's own points/level and Social-only people are computed live from tasks/focus/lessons/habits + `social_people`; `leaderboard_entries` holds only manually added competitors (name → points, unique name per user).
-- Points formula, level thresholds and badge list are NOT in the sources (§11).
+- Points formula, level thresholds and badge list confirmed 2026-12-10 (see §2.5).
 
 ### 2.6 Social (own tab)
 - **People:** added manually (name, emoji, bio), each with a profile page. Follow / Following / Followers counts. **Block** and **Report** a person (report reasons: `spam, inappropriate, harassment, other`). Jilali is person id 1 in the owner's circle (emoji ✨) **[memory]**.
@@ -350,7 +350,7 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
 3. **Push tables:** `push_subscriptions, push_jobs, push_deliveries, push_vapid_keys` are not in the schema. Columns, scheduling and the Edge Function/cron that sends push are undefined in the sources.
 4. **Cross-user RLS:** the schema explicitly says cross-user username search / public profiles are NOT covered and need redesigned RLS, but the app already has them. Design (public profile view/function, follow-request rows, who can read whose posts/messages) is undefined.
 5. **Theme hex values:** 8 theme names only; no per-theme colours (deep/main/vivid/pale roles) in any source.
-6. **Points formula / levels / badges:** "points per accomplishment", 8 levels, 13 badges — no point values, level thresholds, or badge list/definitions anywhere.
+6. **Points formula / levels / badges:** confirmed 2026-12-10 — task done 10, focus session 15, lesson/revision done 10, hobby done 5; 8 levels, one per 100 points; 13 milestone badges (see §2.5).
 7. **Progress Report contents:** "weekly progress report" is named only; metrics, layout and period are undefined.
 8. **AI payload shapes:** `generateRoutine` and `askStudyAi` payload fields are client-defined; the function just `JSON.stringify(payload)`. The client must define (and document) exactly what it sends.
 9. **Exact dock tabs:** the five files never list the bottom-dock tabs in order; §2's tab list is assembled from the résumé + nouveautés slide. Confirm tab order/labels and whether Week/Settings are dock tabs.
@@ -359,7 +359,7 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
 12. **Weekly Planner, Progress Report, Places details, certificate design, sticker pack contents, chat photo limits (5 MB is memory-only), game rules (chess/checkers/sudoku UI; Elo K=32 is in the schema):** named but not specified in detail in the five files.
 13. **hCaptcha sitekey/secret, SMTP credentials, Gemini key, VAPID keys:** secrets — held by the owner / in Supabase secrets; never in code, never in this spec. The hCaptcha secret was entered in Supabase 2026-12-09 **[memory]**; phone check of the widget on sign-up is still pending.
 14. **Public launch:** no supported way to export the old fullstack artifact's code; the rebuild is the public route. Recommended host (from prior research **[memory]**): Cloudflare Pages free. Supabase needs only config changes (Site URL, redirect URLs, hCaptcha domain check); push sender must be rebuilt as Edge Function + Supabase Cron. Owner has **not yet confirmed** starting the rebuild — this spec does not authorise launch work.
-15. **"Star of the Week" / certificate:** weekly winner selection rule (points in that week? all-time?) is not defined in the sources.
+15. **"Star of the Week" / certificate:** weekly winner = most points earned this week; only the owner has dated activity, so the star is the owner when she earned points this week (competitors' points are entered totals). Implemented 2026-12-10.
 
 ## Summary for the builder
 
