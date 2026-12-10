@@ -5,20 +5,18 @@ Standalone Vite + React + TypeScript rebuild of the Timora app, backed by
 Supabase. The Muse fullstack artifact stays the private dev copy; this
 project is the public route.
 
-## Status — Phase 1 (2026-12-09)
+## Live
 
-**Built and verified:** project scaffold, Supabase client from env vars,
-app shell (mobile-first 480px column, fixed header, bottom-dock navigation,
-Day/Night, 8 colour themes, EN/FR/Fusha-Arabic i18n with full RTL), and the
-complete auth flow: sign-up (display name, unique @username, Student/Worker)
-with 6-digit OTP code screen, sign-in, forgot password via code, code
-resend (60s wait), change password with current-password check, hCaptcha
-widget on every auth form (token sent as `captchaToken`).
+**Production:** https://timora-8zl.pages.dev (Cloudflare Pages, auto-deploys from `main`).
 
-**Still to build (later phases):** Today / Week / Study & Work tabs
-(tasks, lessons, Focus Mode, Hobbies, Mood, Places, Progress Report),
-Routine Intelligente, AI Chat, Study Assistant, Leaderboard, Social
-(@username search, follow requests, groups, chat, posts, games), push
+## Status — Phase 2 (2026-12-10)
+
+**Built in Phase 2:** Today / Week / Study & Work tabs (tasks, lessons,
+Focus Mode, Hobbies, Mood, Places, Progress Report) and Routine
+Intelligente, plus the real blue T logo in the header and favicon.
+
+**Still to build (later phases):** AI Chat, Study Assistant, Leaderboard,
+Social (@username search, follow requests, groups, chat, posts, games), push
 notifications, and the `timora-push` Edge Function + Supabase Cron.
 
 ## Setup
