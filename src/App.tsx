@@ -104,7 +104,7 @@ function AppInner() {
       >
         {splash || !ready ? (
           <div className="splash">
-            <div className="logo-big">T</div>
+            <img className="logo-big" src="/timora-logo.svg" alt="Timora" />
             <h1>{t('app.name')}</h1>
             <p className="slogan">{t('app.slogan')}</p>
           </div>

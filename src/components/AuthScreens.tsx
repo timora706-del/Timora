@@ -51,7 +51,7 @@ export default function AuthScreens({
   return (
     <div className="auth-screen">
       <div className="auth-inner">
-        <div className="auth-logo">T</div>
+        <img className="auth-logo" src="/timora-logo.svg" alt="Timora" />
         {!configured && <div className="info-box">{t('auth.notConfigured')}</div>}
         {view === 'signin' && (
           <SignInScreen onView={onView} onEmail={onEmail} night={night} lang={lang} />
