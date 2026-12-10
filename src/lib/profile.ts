@@ -32,7 +32,17 @@ export interface UserSettings {
   theme_id: ThemeId
   custom_bg: string | null
   custom_accent: string | null
+  assistant_name: string | null
   updated_at: string
+}
+
+// The AI companion's name, changeable by the user in Settings.
+// Falls back to Jilali when nothing was chosen yet.
+export const DEFAULT_ASSISTANT_NAME = 'Jilali'
+export function assistantNameOf(
+  settings: UserSettings | null | undefined,
+): string {
+  return settings?.assistant_name?.trim() || DEFAULT_ASSISTANT_NAME
 }
 
 export async function loadProfile(userId: string): Promise<Profile | null> {

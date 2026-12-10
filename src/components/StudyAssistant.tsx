@@ -6,6 +6,8 @@ import {
   type Lesson,
 } from '../lib/data'
 import { useLang } from '../lib/lang'
+import { useAuth } from '../lib/auth'
+import { assistantNameOf } from '../lib/profile'
 
 // AI Study / Work Assistant — lives inside the Study/Work tab and works on
 // the user's real lessons and exams (Student) or meetings, projects and
@@ -75,6 +77,8 @@ export default function StudyAssistant({
   onSummarySaved,
 }: StudyAssistantProps) {
   const { lang, t } = useLang()
+  const { settings } = useAuth()
+  const assistantName = assistantNameOf(settings)
   const isWorker = profileType === 'worker'
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [mode, setMode] = useState<AssistantMode>('explain')
@@ -135,6 +139,7 @@ export default function StudyAssistant({
         due_time: selected.due_time,
         notes: selected.notes,
         profileType,
+        assistantName,
       }
       if (question.trim()) payload.question = question.trim()
       if (mode === 'revisionPlan') payload.upcomingExams = upcomingExams

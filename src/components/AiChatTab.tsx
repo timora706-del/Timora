@@ -16,6 +16,8 @@ import {
 } from '../lib/data'
 import { translate } from '../lib/i18n'
 import { useLang } from '../lib/lang'
+import { useAuth } from '../lib/auth'
+import { assistantNameOf } from '../lib/profile'
 
 // AI Chat — full-screen tab (the Shell hides the header and bottom dock
 // while this tab is open; the Back button returns to the previous tab).
@@ -93,6 +95,8 @@ interface AiChatTabProps {
 
 export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
   const { lang, t } = useLang()
+  const { settings } = useAuth()
+  const assistantName = assistantNameOf(settings)
   const [messages, setMessages] = useState<UiMessage[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -190,6 +194,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
           message: text,
           context: ctx ?? {},
           history,
+          assistantName,
         },
         { timeoutMs: CHAT_TIMEOUT_MS },
       )
@@ -235,7 +240,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
         <button type="button" className="link-btn" onClick={onBack}>
           {lang === 'ar' ? '›' : '‹'} {t('common.back')}
         </button>
-        <div className="ai-chat-title">✨ {t('tabs.aiChat')}</div>
+        <div className="ai-chat-title">✨ {assistantName}</div>
         <button
           type="button"
           className="mini-btn"
@@ -263,7 +268,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
         {empty && !busy && (
           <div className="ai-intro">
             <img className="ai-intro-logo" src="/timora-logo.svg" alt="Timora" />
-            <p>{t('aiChat.intro')}</p>
+            <p>{t('aiChat.intro').replace('{name}', assistantName)}</p>
             <div className="ai-suggestions">
               {SUGGESTION_KEYS.map((key) => (
                 <button
@@ -313,8 +318,8 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={t('aiChat.placeholder')}
-          aria-label={t('aiChat.placeholder')}
+          placeholder={t('aiChat.placeholder').replace('{name}', assistantName)}
+          aria-label={t('aiChat.placeholder').replace('{name}', assistantName)}
           autoComplete="off"
         />
         <button

@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { useLang } from '../lib/lang'
 import { LANGUAGES, type Language } from '../lib/i18n'
 import { getTheme, THEMES, type ThemeId } from '../lib/themes'
-import { saveProfile, saveSettings, type ProfileType } from '../lib/profile'
+import { assistantNameOf, DEFAULT_ASSISTANT_NAME, saveProfile, saveSettings, type ProfileType } from '../lib/profile'
 import {
   countRemainingToday,
   listTasksForDay,
@@ -42,7 +42,8 @@ interface ShellProps {
 
 export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps) {
   const { t } = useLang()
-  const { profile, user } = useAuth()
+  const { profile, user, settings } = useAuth()
+  const assistantName = assistantNameOf(settings)
   const [tab, setTab] = useState<TabId>('today')
   const [accountOpen, setAccountOpen] = useState(false)
   // AI Chat is full-screen (no header, no dock): remember where to go back.
@@ -103,7 +104,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
     { id: 'today', icon: '📅', label: t('tabs.today') },
     { id: 'week', icon: '🗓️', label: t('tabs.week') },
     { id: 'study', icon: isWorker ? '💼' : '📚', label: t(isWorker ? 'tabs.work' : 'tabs.study') },
-    { id: 'aiChat', icon: '✨', label: t('tabs.aiChat') },
+    { id: 'aiChat', icon: '✨', label: assistantName },
     { id: 'leaderboard', icon: '🏆', label: t('tabs.leaderboard') },
     { id: 'social', icon: '👥', label: t('tabs.social') },
     { id: 'settings', icon: '⚙️', label: t('tabs.settings') },
@@ -276,7 +277,7 @@ function NotificationsSheet({
   )
 }
 
-type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders'
+type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders' | 'assistant'
 
 function SettingsScreen({
   night,
@@ -290,7 +291,7 @@ function SettingsScreen({
   onThemeId: (id: ThemeId) => void
 }) {
   const { t, lang, setLang } = useLang()
-  const { user } = useAuth()
+  const { user, settings } = useAuth()
   const [view, setView] = useState<SettingsView>('menu')
 
   const persist = async (patch: Parameters<typeof saveSettings>[1]) => {
@@ -427,6 +428,10 @@ function SettingsScreen({
     )
   }
 
+  if (view === 'assistant') {
+    return <AssistantNameScreen onBack={() => setView('menu')} />
+  }
+
   const theme = getTheme(themeId)
   const bars: { view: SettingsView; icon: string; title: string; value: string }[] = [
     {
@@ -453,6 +458,12 @@ function SettingsScreen({
       title: t('settings.reminders'),
       value: '',
     },
+    {
+      view: 'assistant',
+      icon: '✨',
+      title: t('settings.assistantName'),
+      value: assistantNameOf(settings),
+    },
   ]
 
   return (
@@ -474,6 +485,65 @@ function SettingsScreen({
             <span className="bar-chevron">{chevron}</span>
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+// Rename the AI companion. The name is saved in user_settings and the
+// chat, the dock and the AI itself use it; empty resets to Jilali.
+function AssistantNameScreen({ onBack }: { onBack: () => void }) {
+  const { t, lang } = useLang()
+  const { user, settings, refreshProfile } = useAuth()
+  const [name, setName] = useState(assistantNameOf(settings))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const chevron = lang === 'ar' ? '‹' : '›'
+
+  async function handleSave(): Promise<void> {
+    if (!user) return
+    const value = name.trim() || DEFAULT_ASSISTANT_NAME
+    setBusy(true)
+    setError(false)
+    try {
+      await saveSettings(user.id, { assistant_name: value })
+      await refreshProfile()
+      onBack()
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <button type="button" className="link-btn" onClick={onBack}>
+        {chevron === '›' ? '‹' : '›'} {t('common.back')}
+      </button>
+      <div className="card">
+        <h2>{t('settings.assistantName')}</h2>
+        <p>{t('settings.assistantNameHint')}</p>
+        {error && <div className="error-box">{t('common.saveError')}</div>}
+        <div className="field">
+          <input
+            className="text-input"
+            type="text"
+            value={name}
+            maxLength={20}
+            placeholder={t('settings.assistantNamePlaceholder')}
+            aria-label={t('settings.assistantNamePlaceholder')}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || !name.trim()}
+          onClick={() => void handleSave()}
+        >
+          {t('common.save')}
+        </button>
       </div>
     </div>
   )
