@@ -14,6 +14,7 @@ import {
 import TodayTab from './TodayTab'
 import WeekTab from './WeekTab'
 import StudyTab from './StudyTab'
+import LeaderboardTab from './LeaderboardTab'
 import AiChatTab from './AiChatTab'
 import RoutinePanel from './RoutinePanel'
 import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
@@ -166,6 +167,8 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           <WeekTab userId={user.id} />
         ) : tab === 'study' && user ? (
           <StudyTab userId={user.id} profileType={profile?.profile_type ?? 'student'} />
+        ) : tab === 'leaderboard' && user ? (
+          <LeaderboardTab userId={user.id} />
         ) : (
           <TabPlaceholder tab={tab} />
         )}

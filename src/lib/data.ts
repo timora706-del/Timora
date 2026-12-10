@@ -11,6 +11,11 @@
 // is ever added to the live DB, switch `reminderTimeOf` / writes here.
 
 import { supabase } from './supabase'
+import {
+  levelFromPoints,
+  pointsFromCounts,
+  type OwnerCounts,
+} from './points'
 
 export function requireClient() {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -712,13 +717,15 @@ export interface ChatContext {
   moodToday: number | null
   focusMinutesWeek: number
   hobbiesDoneWeek: number
+  points: number
+  level: number
 }
 
 export async function getChatContext(userId: string): Promise<ChatContext> {
   const today = todayStr()
   const weekStart = weekStartStr(today)
   const weekEnd = addDaysStr(weekStart, 6)
-  const [tasks, lessons, habits, logsToday, logsWeek, mood, focus] = await Promise.all([
+  const [tasks, lessons, habits, logsToday, logsWeek, mood, focus, ownerPoints] = await Promise.all([
     listTasksForDay(userId, today),
     listLessons(userId),
     listHabits(userId),
@@ -726,6 +733,7 @@ export async function getChatContext(userId: string): Promise<ChatContext> {
     listHabitLogs(userId, weekStart, weekEnd),
     getMood(userId, today),
     listFocusSessions(userId, weekStart, weekEnd),
+    getOwnerPoints(userId),
   ])
   const upcoming = lessons
     .filter((l) => l.due_date >= today && l.status !== 'termine')
@@ -751,5 +759,144 @@ export async function getChatContext(userId: string): Promise<ChatContext> {
     moodToday: mood?.mood ?? null,
     focusMinutesWeek: focus.reduce((sum, s) => sum + s.minutes, 0),
     hobbiesDoneWeek: logsWeek.filter((log) => log.done).length,
+    points: ownerPoints.points,
+    level: ownerPoints.level,
   }
+}
+
+// ---------- Points & Leaderboard ----------
+
+export interface OwnerPoints {
+  points: number
+  weeklyPoints: number
+  level: number
+  counts: OwnerCounts
+  weeklyCounts: OwnerCounts
+}
+
+/**
+ * The owner's live points, computed from real data (confirmed formula
+ * 2026-12-10: task done 10, focus session 15, lesson done 10, hobby done 5).
+ * Count-only queries: no rows are transferred. Weekly points cover the
+ * current week (Monday–Sunday). Lessons have no completion date, so the
+ * weekly lesson count uses updated_at within the week as the closest proxy.
+ */
+export async function getOwnerPoints(userId: string): Promise<OwnerPoints> {
+  const client = requireClient()
+  const weekStart = weekStartStr(todayStr())
+  // Count-only queries: no rows are transferred.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const count = async (table: string, build: (q: any) => any): Promise<number> => {
+    const { count: n, error } = await build(
+      client
+        .from(table)
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId),
+    )
+    if (error) throw error
+    return n ?? 0
+  }
+  const [
+    tasksDone,
+    focusSessions,
+    lessonsDone,
+    hobbiesDone,
+    tasksDoneWeek,
+    focusSessionsWeek,
+    hobbiesDoneWeek,
+    lessonsDoneWeek,
+  ] = await Promise.all([
+    count('tasks', (q) => q.eq('done', true)),
+    count('focus_sessions', (q) => q),
+    count('lessons', (q) => q.eq('status', 'termine')),
+    count('habit_logs', (q) => q.eq('done', true)),
+    count('tasks', (q) => q.eq('done', true).gte('date', weekStart)),
+    count('focus_sessions', (q) => q.gte('session_date', weekStart)),
+    count('habit_logs', (q) => q.eq('done', true).gte('date', weekStart)),
+    count('lessons', (q) => q.eq('status', 'termine').gte('updated_at', weekStart)),
+  ])
+  const counts: OwnerCounts = { tasksDone, focusSessions, lessonsDone, hobbiesDone }
+  const weeklyCounts: OwnerCounts = {
+    tasksDone: tasksDoneWeek,
+    focusSessions: focusSessionsWeek,
+    lessonsDone: lessonsDoneWeek,
+    hobbiesDone: hobbiesDoneWeek,
+  }
+  const points = pointsFromCounts(counts)
+  return {
+    points,
+    weeklyPoints: pointsFromCounts(weeklyCounts),
+    level: levelFromPoints(points),
+    counts,
+    weeklyCounts,
+  }
+}
+
+export interface LeaderboardEntry {
+  id: number
+  user_id: string
+  name: string
+  emoji: string | null
+  points: number
+  created_at: string
+  updated_at: string
+}
+
+export async function listLeaderboardEntries(
+  userId: string,
+): Promise<LeaderboardEntry[]> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('leaderboard_entries')
+    .select('*')
+    .eq('user_id', userId)
+    .order('points', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as LeaderboardEntry[]
+}
+
+export async function createLeaderboardEntry(
+  userId: string,
+  name: string,
+  emoji: string | null,
+  points: number,
+): Promise<LeaderboardEntry> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('leaderboard_entries')
+    .insert({
+      user_id: userId,
+      name: name.trim(),
+      emoji: emoji?.trim() || null,
+      points: Math.max(0, Math.floor(points)),
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as LeaderboardEntry
+}
+
+export async function updateLeaderboardEntry(
+  id: number,
+  patch: { name?: string; emoji?: string | null; points?: number },
+): Promise<LeaderboardEntry> {
+  const client = requireClient()
+  const row: Record<string, unknown> = {}
+  if (patch.name !== undefined) row.name = patch.name.trim()
+  if (patch.emoji !== undefined) row.emoji = patch.emoji?.trim() || null
+  if (patch.points !== undefined) row.points = Math.max(0, Math.floor(patch.points))
+  const { data, error } = await client
+    .from('leaderboard_entries')
+    .update(row)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as LeaderboardEntry
+}
+
+export async function deleteLeaderboardEntry(id: number): Promise<void> {
+  const client = requireClient()
+  const { error } = await client.from('leaderboard_entries').delete().eq('id', id)
+  if (error) throw error
 }
