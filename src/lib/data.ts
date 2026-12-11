@@ -659,7 +659,7 @@ export interface AiChatMessage {
   user_id: string
   role: AiChatRole
   text: string
-  detected_lang: 'en' | 'fr' | 'ar' | 'darija' | null
+  detected_lang: 'en' | 'fr' | 'ar' | 'darija' | 'auto' | null
   created_at: string
 }
 
@@ -679,7 +679,7 @@ export async function insertAiChatMessage(
   userId: string,
   role: AiChatRole,
   text: string,
-  detectedLang: 'en' | 'fr' | 'ar' | 'darija',
+  detectedLang: 'en' | 'fr' | 'ar' | 'darija' | 'auto',
 ): Promise<AiChatMessage> {
   const client = requireClient()
   const { data, error } = await client

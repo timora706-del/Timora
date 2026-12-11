@@ -69,7 +69,7 @@ nouveautés slide; the five files never enumerate the dock exactly (see §11).
 - Free conversation with an AI that knows the user's real data: today's tasks, upcoming lessons/exams, hobbies, mood, points and level.
 - Answers in the app language; **auto-detects the language of each message** (en/fr/ar — Darija in Arabic or Latin letters gets a Fusha reply) and answers fully in that language, even if the app language differs.
 - History saved (`ai_chat_messages`); welcome message, ready-made suggestions, typing indicator, button to delete the conversation. If the AI is unavailable, a simple answer from the user's own data, labelled as such **[memory]**.
-- Full-screen tab: header and bottom dock hidden on the chat tab; writing box pinned at the bottom; labelled Back button returns to the previous tab (dock reappears); intro text only while the conversation is empty **[memory]**.
+- Full-screen tab: header hidden on the chat tab, bottom dock stays visible under the chat (unchanged) and the chat ends above it; writing box pinned at the bottom above the dock; labelled Back button returns to the previous tab; intro text only while the conversation is empty **[memory]**.
 - No "Replied in …" language badge on AI replies **[memory]**.
 
 ### 2.5 Leaderboard (own tab)

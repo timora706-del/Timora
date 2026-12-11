@@ -50,8 +50,10 @@ function toUi(row: AiChatMessage): UiMessage {
 
 function buildFallback(lang: AiLanguage, ctx: ChatContext): string {
   // The own-data fallback has no Darija strings; use Fusha for it.
+  // 'auto' never reaches here mapped (callers use the app language),
+  // but fall back to English so the type stays safe.
   const t = (key: string) =>
-    translate(lang === 'darija' ? 'ar' : lang, key)
+    translate(lang === 'darija' ? 'ar' : lang === 'auto' ? 'en' : lang, key)
   const lines: string[] = [t('aiChat.fallbackIntro')]
   const remaining = ctx.tasksToday.filter((task) => !task.done)
   if (ctx.tasksToday.length === 0) {
@@ -205,10 +207,13 @@ export default function AiChatTab({ userId, onBack, withDock = false }: AiChatTa
       const assistantMsg = await persist('assistant', answer, detected, false)
       setMessages((prev) => [...prev, assistantMsg])
     } catch {
-      // AI unavailable: labelled answer from the user's own data.
+      // AI unavailable: labelled answer from the user's own data. The
+      // fallback has strings only in en/fr/ar, so an 'auto' message falls
+      // back to the app language here (the live AI answers in any language).
+      const fallbackLang: AiLanguage = detected === 'auto' ? lang : detected
       const fallbackText = ctx
-        ? buildFallback(detected, ctx)
-        : translate(detected === 'darija' ? 'ar' : detected, 'aiChat.failed')
+        ? buildFallback(fallbackLang, ctx)
+        : translate(fallbackLang === 'darija' ? 'ar' : fallbackLang, 'aiChat.failed')
       const stored = FALLBACK_PREFIX + fallbackText
       const assistantMsg = await persist('assistant', stored, detected, true)
       setMessages((prev) => [...prev, assistantMsg])

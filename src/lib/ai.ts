@@ -6,7 +6,7 @@ import { AI_FUNCTION_URL, supabase, supabaseAnonKey } from './supabase'
 // { ok:true, result } or { ok:false, error }. No Gemini key in the client.
 
 export type AiAction = 'generateRoutine' | 'askStudyAi' | 'chatWithAi'
-export type AiLanguage = 'en' | 'fr' | 'ar' | 'darija'
+export type AiLanguage = 'en' | 'fr' | 'ar' | 'darija' | 'auto'
 
 const DEFAULT_TIMEOUT_MS = 40000
 export const CHAT_TIMEOUT_MS = 35000 // client hard deadline for AI Chat
@@ -74,7 +74,11 @@ const FRENCH_WORDS = [
  * maps to 'ar'. Latin-script detection is scored (Darija words vs French
  * words, accents count for French, a word with a 3/5/7/9 in it counts for
  * Darija) because a single-word first match misses short messages like
- * "ma hala ma walo". Short or ambiguous text falls back to the app language.
+ * "ma hala ma walo". Anything else maps to 'auto': the server (Gemini)
+ * detects the language itself and answers in it, so any language works —
+ * English, Chinese, Spanish and the rest. 'auto' is only reached after the
+ * client has ruled out Darija and French, so the model is never asked to
+ * tell Latin-script Darija apart from English.
  */
 export function detectLanguage(text: string, fallback: AiLanguage): AiLanguage {
   const trimmed = text.trim()
@@ -97,7 +101,7 @@ export function detectLanguage(text: string, fallback: AiLanguage): AiLanguage {
     (/[àâäéèêëîïôöùûüç]/.test(lower) ? 2 : 0)
   if (darijaScore > 0 && darijaScore >= frenchScore) return 'darija'
   if (frenchScore > 0 && frenchScore > darijaScore) return 'fr'
-  return fallback
+  return 'auto'
 }
 
 export async function callTimoraAi<T>(
