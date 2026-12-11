@@ -561,7 +561,7 @@ function SettingsScreen({
   }
 
   if (view === 'account') {
-    return <AccountScreen onBack={() => setView('menu')} />
+    return <AccountScreen onBack={() => setView('menu')} startInEdit />
   }
 
   const theme = getTheme(themeId)
@@ -857,7 +857,15 @@ function AssistantNameScreen({ onBack }: { onBack: () => void }) {
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
-function AccountScreen({ onBack }: { onBack: () => void }) {
+function AccountScreen({
+  onBack,
+  startInEdit = false,
+}: {
+  onBack: () => void
+  /** Open directly on the edit form (only the account's own info:
+   *  photo, name, @username, phone, email). Used by Settings. */
+  startInEdit?: boolean
+}) {
   const { t, lang } = useLang()
   const { profile, user, signOut, changePassword, changeEmail, refreshProfile } = useAuth()
   const initials = (profile?.display_name ?? user?.email ?? 'T')
@@ -878,11 +886,11 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
   const [pwDone, setPwDone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
-  const [showEdit, setShowEdit] = useState(false)
-  const [editName, setEditName] = useState('')
-  const [editUsername, setEditUsername] = useState('')
-  const [editPhone, setEditPhone] = useState('')
-  const [editEmail, setEditEmail] = useState('')
+  const [showEdit, setShowEdit] = useState(startInEdit)
+  const [editName, setEditName] = useState(profile?.display_name ?? '')
+  const [editUsername, setEditUsername] = useState(profile?.username ?? '')
+  const [editPhone, setEditPhone] = useState(profile?.phone ?? '')
+  const [editEmail, setEditEmail] = useState(user?.email ?? '')
   const [editPw, setEditPw] = useState('')
   const [editBusy, setEditBusy] = useState(false)
   const [editErrorKey, setEditErrorKey] = useState<string | null>(null)
@@ -904,6 +912,13 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
     setEditDone(false)
     setEmailSent(false)
     setShowEdit(true)
+  }
+
+  // Leaving the edit form: back to the account view, or straight back to
+  // the Settings menu when the form was opened directly from Settings.
+  const exitEdit = () => {
+    if (startInEdit) onBack()
+    else setShowEdit(false)
   }
 
   const submitEdit = async () => {
@@ -1051,7 +1066,7 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
         <button
           type="button"
           className="link-btn"
-          onClick={() => setShowEdit(false)}
+          onClick={() => exitEdit()}
         >
           {lang === 'ar' ? '›' : '‹'} {t('common.back')}
         </button>
@@ -1179,7 +1194,7 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
               <button
                 type="button"
                 className="btn ghost"
-                onClick={() => setShowEdit(false)}
+                onClick={() => exitEdit()}
               >
                 {t('common.cancel')}
               </button>
