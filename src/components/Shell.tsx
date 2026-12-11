@@ -11,11 +11,20 @@ import {
   todayStr,
   type Task,
 } from '../lib/data'
+import {
+  approveRequest,
+  declineRequest,
+  getPublicProfiles,
+  listIncomingRequests,
+  type FollowRequestRow,
+  type PublicProfile,
+} from '../lib/social'
 import TodayTab from './TodayTab'
 import WeekTab from './WeekTab'
 import StudyTab from './StudyTab'
 import LeaderboardTab from './LeaderboardTab'
 import AiChatTab from './AiChatTab'
+import SocialTab from './SocialTab'
 import RoutinePanel from './RoutinePanel'
 import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
 
@@ -53,12 +62,21 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
   const [remainingToday, setRemainingToday] = useState(0)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifTasks, setNotifTasks] = useState<Task[]>([])
+  const [pendingRequests, setPendingRequests] = useState<FollowRequestRow[]>([])
+  const [requestProfiles, setRequestProfiles] = useState<Map<string, PublicProfile>>(
+    new Map(),
+  )
+  // Incremented when a follow-request notification is tapped: the Social
+  // tab opens its Requests list.
+  const [socialRequestsNonce, setSocialRequestsNonce] = useState(0)
 
-  // Header bell: today's remaining (undone) tasks, refreshed every 30 s
-  // and whenever the tab or the routine changes.
+  // Header bell: today's remaining (undone) tasks + pending follow
+  // requests, refreshed every 30 s and whenever the tab or the routine
+  // changes.
   useEffect(() => {
     if (!user) {
       setRemainingToday(0)
+      setPendingRequests([])
       return
     }
     let mounted = true
@@ -66,6 +84,24 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
       void countRemainingToday(user.id, todayStr())
         .then((n) => {
           if (mounted) setRemainingToday(n)
+        })
+        .catch(() => {
+          /* bell count is best-effort */
+        })
+      void listIncomingRequests(user.id)
+        .then(async (rows) => {
+          if (!mounted) return
+          setPendingRequests(rows)
+          if (rows.length > 0) {
+            const profiles = await getPublicProfiles(
+              rows.map((r) => r.follower_id),
+            ).catch(() => [] as PublicProfile[])
+            if (mounted) {
+              setRequestProfiles(new Map(profiles.map((p) => [p.id, p])))
+            }
+          } else if (mounted) {
+            setRequestProfiles(new Map())
+          }
         })
         .catch(() => {
           /* bell count is best-effort */
@@ -91,6 +127,8 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         setNotifOpen(true)
       })
   }
+
+  const bellCount = remainingToday + pendingRequests.length
 
   const isWorker = profile?.profile_type === 'worker'
   const initials = (profile?.display_name ?? user?.email ?? 'T')
@@ -132,7 +170,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           onClick={openNotifications}
         >
           🔔
-          {remainingToday > 0 && <span className="badge">{remainingToday}</span>}
+          {bellCount > 0 && <span className="badge">{bellCount}</span>}
         </button>
         <button
           type="button"
@@ -169,6 +207,8 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           <StudyTab userId={user.id} profileType={profile?.profile_type ?? 'student'} />
         ) : tab === 'leaderboard' && user ? (
           <LeaderboardTab userId={user.id} />
+        ) : tab === 'social' && user ? (
+          <SocialTab userId={user.id} requestsNonce={socialRequestsNonce} />
         ) : (
           <TabPlaceholder tab={tab} />
         )}
@@ -178,11 +218,30 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         <NotificationsSheet
           tasks={notifTasks}
           remaining={remainingToday}
+          requests={pendingRequests}
+          requestProfiles={requestProfiles}
           onClose={() => setNotifOpen(false)}
           onOpenToday={() => {
             setNotifOpen(false)
             setAccountOpen(false)
             setTab('today')
+          }}
+          onOpenRequests={() => {
+            setNotifOpen(false)
+            setAccountOpen(false)
+            setSocialRequestsNonce((n) => n + 1)
+            setTab('social')
+          }}
+          onRequestAction={async (requestId, approve) => {
+            if (!user) return
+            try {
+              if (approve) await approveRequest(requestId, user.id)
+              else await declineRequest(requestId, user.id)
+              const rows = await listIncomingRequests(user.id)
+              setPendingRequests(rows)
+            } catch {
+              /* best-effort */
+            }
           }}
         />
       )}
@@ -230,13 +289,21 @@ function TabPlaceholder({ tab }: { tab: TabId }) {
 function NotificationsSheet({
   tasks,
   remaining,
+  requests,
+  requestProfiles,
   onClose,
   onOpenToday,
+  onOpenRequests,
+  onRequestAction,
 }: {
   tasks: Task[]
   remaining: number
+  requests: FollowRequestRow[]
+  requestProfiles: Map<string, PublicProfile>
   onClose: () => void
   onOpenToday: () => void
+  onOpenRequests: () => void
+  onRequestAction: (requestId: number, approve: boolean) => Promise<void>
 }) {
   const { t } = useLang()
   return (
@@ -249,6 +316,60 @@ function NotificationsSheet({
             ✕
           </button>
         </div>
+        {requests.length > 0 && (
+          <>
+            <p className="muted">
+              {requests.length === 1
+                ? t('social.requestBannerOne').replace(
+                    '{name}',
+                    requestProfiles.get(requests[0].follower_id)?.display_name ??
+                      requests[0].follower_id,
+                  )
+                : t('social.requestBannerMany').replace(
+                    '{count}',
+                    String(requests.length),
+                  )}
+            </p>
+            {requests.map((r) => {
+              const p = requestProfiles.get(r.follower_id)
+              return (
+                <div key={r.id} className="person-row">
+                  <button
+                    type="button"
+                    className="person-info"
+                    onClick={onOpenRequests}
+                  >
+                    <span className="person-name">
+                      {p?.display_name ?? r.follower_id}
+                      {p?.is_creator && <span className="verified-check"> ✓</span>}
+                    </span>
+                    {p?.username && (
+                      <span className="person-handle">@{p.username}</span>
+                    )}
+                  </button>
+                  <span className="row-actions">
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ width: 'auto', padding: '10px 14px' }}
+                      onClick={() => void onRequestAction(r.id, true)}
+                    >
+                      {t('social.approve')}
+                    </button>{' '}
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      style={{ width: 'auto', padding: '10px 14px' }}
+                      onClick={() => void onRequestAction(r.id, false)}
+                    >
+                      {t('social.decline')}
+                    </button>
+                  </span>
+                </div>
+              )
+            })}
+          </>
+        )}
         <p className="muted">
           {remaining} {t('notif.remainingToday')}
         </p>
