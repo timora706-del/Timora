@@ -38,3 +38,7 @@ export const supabase: SupabaseClient | null = supabaseConfigured
 export const AI_FUNCTION_URL = url
   ? `${url.replace(/\/$/, '')}/functions/v1/timora-ai`
   : null
+
+export const PUSH_FUNCTION_URL = url
+  ? `${url.replace(/\/$/, '')}/functions/v1/timora-push`
+  : null

@@ -19,6 +19,15 @@ import {
   type FollowRequestRow,
   type PublicProfile,
 } from '../lib/social'
+import {
+  deviceTimezone,
+  getPushSubscription,
+  isPushSupported,
+  pushPermission,
+  sendTestPush,
+  subscribePush,
+  unsubscribePush,
+} from '../lib/push'
 import TodayTab from './TodayTab'
 import WeekTab from './WeekTab'
 import StudyTab from './StudyTab'
@@ -539,17 +548,7 @@ function SettingsScreen({
   }
 
   if (view === 'reminders') {
-    return (
-      <div>
-        <button type="button" className="link-btn" onClick={() => setView('menu')}>
-          {chevron === '›' ? '‹' : '›'} {t('common.back')}
-        </button>
-        <div className="card">
-          <h2>{t('settings.reminders')}</h2>
-          <p>{t('shell.comingSoon')}</p>
-        </div>
-      </div>
-    )
+    return <RemindersScreen onBack={() => setView('menu')} />
   }
 
   if (view === 'assistant') {
@@ -580,7 +579,9 @@ function SettingsScreen({
       view: 'reminders',
       icon: '🔔',
       title: t('settings.reminders'),
-      value: '',
+      value: (settings?.reminders_enabled ?? true)
+        ? t('settings.on')
+        : t('settings.off'),
     },
     {
       view: 'assistant',
@@ -614,8 +615,174 @@ function SettingsScreen({
   )
 }
 
+// Reminders: in-app reminders on/off + real phone notifications (Web Push).
+// Enabling asks the browser for permission, creates the push subscription
+// and stores it in Supabase; the test button asks the timora-push Edge
+// Function to send one notification to this user's devices. Phone
+// notifications also arrive when Timora is closed; in-app reminders only
+// work while the app is open.
+function RemindersScreen({ onBack }: { onBack: () => void }) {
+  const { t, lang } = useLang()
+  const { user, settings, refreshProfile } = useAuth()
+  const [remindersOn, setRemindersOn] = useState(settings?.reminders_enabled ?? true)
+  const [supported] = useState(isPushSupported())
+  const [permission, setPermission] = useState(pushPermission())
+  const [subscribed, setSubscribed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const chevron = lang === 'ar' ? '‹' : '›'
+
+  // Check the current subscription state, and save the device timezone so
+  // the server can compute reminder times in local time.
+  useEffect(() => {
+    let cancelled = false
+    void getPushSubscription().then((sub) => {
+      if (!cancelled) setSubscribed(Boolean(sub))
+    })
+    if (user) {
+      const tz = deviceTimezone()
+      if (tz && settings?.timezone !== tz) {
+        void saveSettings(user.id, { timezone: tz }).catch(() => {})
+      }
+    }
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id])
+
+  async function toggleReminders(on: boolean): Promise<void> {
+    setRemindersOn(on)
+    if (!user) return
+    try {
+      await saveSettings(user.id, { reminders_enabled: on })
+      await refreshProfile()
+    } catch {
+      setRemindersOn(!on)
+    }
+  }
+
+  async function handleEnable(): Promise<void> {
+    if (!user) return
+    setBusy(true)
+    setNote('')
+    setError('')
+    const res = await subscribePush(user.id)
+    setPermission(pushPermission())
+    if (res.ok) {
+      setSubscribed(true)
+      setNote(t('settings.pushEnabledNote'))
+    } else if (res.reason === 'denied') {
+      setError(t('settings.pushDenied'))
+    } else if (res.reason === 'unsupported') {
+      setError(t('settings.pushUnsupported'))
+    } else {
+      setError(t('settings.pushEnableFailed'))
+    }
+    setBusy(false)
+  }
+
+  async function handleDisable(): Promise<void> {
+    if (!user) return
+    setBusy(true)
+    await unsubscribePush(user.id)
+    setSubscribed(false)
+    setPermission(pushPermission())
+    setNote('')
+    setBusy(false)
+  }
+
+  async function handleTest(): Promise<void> {
+    setBusy(true)
+    setNote('')
+    setError('')
+    const res = await sendTestPush(t('settings.testTitle'), t('settings.testBody'))
+    if (res.ok) {
+      setNote(t('settings.testNotificationSent'))
+    } else {
+      setError(res.error || t('settings.testNotificationFailed'))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div>
+      <button type="button" className="link-btn" onClick={onBack}>
+        {chevron === '›' ? '‹' : '›'} {t('common.back')}
+      </button>
+      <div className="card">
+        <h2>{t('settings.reminders')}</h2>
+        <div className="segmented">
+          <button
+            type="button"
+            className={remindersOn ? 'selected' : ''}
+            onClick={() => void toggleReminders(true)}
+          >
+            {t('settings.on')}
+          </button>
+          <button
+            type="button"
+            className={!remindersOn ? 'selected' : ''}
+            onClick={() => void toggleReminders(false)}
+          >
+            {t('settings.off')}
+          </button>
+        </div>
+        <p className="muted">{t('settings.remindersHint')}</p>
+      </div>
+      <div className="card">
+        <h2>{t('settings.phoneNotifications')}</h2>
+        <p className="muted">{t('settings.phoneNotificationsHint')}</p>
+        {!supported && <div className="error-box">{t('settings.pushUnsupported')}</div>}
+        {supported && permission === 'denied' && !subscribed && (
+          <div className="error-box">{t('settings.pushDenied')}</div>
+        )}
+        {supported && subscribed && (
+          <p>{t('settings.pushOn')}</p>
+        )}
+        {supported && !subscribed && permission !== 'denied' && (
+          <p className="muted">{t('settings.pushOff')}</p>
+        )}
+        {note && <div className="card" style={{ margin: '8px 0' }}>{note}</div>}
+        {error && <div className="error-box">{error}</div>}
+        {supported && !subscribed && permission !== 'denied' && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void handleEnable()}
+          >
+            {t('settings.enablePhoneNotifications')}
+          </button>
+        )}
+        {supported && subscribed && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void handleTest()}
+            >
+              {t('settings.sendTestNotification')}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => void handleDisable()}
+            >
+              {t('settings.disablePhoneNotifications')}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // Rename the AI companion. The name is saved in user_settings and the
-// chat, the dock and the AI itself use it; empty resets to Jilali.
+// chat, the dock and the AI itself use it; empty resets to Timora.
 function AssistantNameScreen({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLang()
   const { user, settings, refreshProfile } = useAuth()

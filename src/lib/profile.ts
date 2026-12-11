@@ -33,6 +33,10 @@ export interface UserSettings {
   custom_bg: string | null
   custom_accent: string | null
   assistant_name: string | null
+  /** IANA timezone (e.g. Africa/Casablanca) — the server uses it to work
+   *  out when a task's local Reminder time falls. Null until the client
+   *  saves it (Settings → Reminders). */
+  timezone: string | null
   updated_at: string
 }
 

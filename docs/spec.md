@@ -325,6 +325,7 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
   arrive when a powered-off phone is turned back on. The rebuild must
   design these tables (or confirm they live elsewhere) — do not assume
   their columns.
+- **Push phase (built 2026-12-11, migration `docs/timora-push-phase-migration.sql` — owner applies it):** tables `push_subscriptions` (one row per user + browser endpoint, owner-only RLS) and `push_notifications` (outbox, `(user_id, dedupe_key)` unique so nothing is sent twice); `user_settings.timezone` (client saves its IANA timezone so the server knows local reminder times) and `user_follows.updated_at` (marks approvals). Client: `public/sw.js` (registered from `main.tsx`, `/_redirects` serves it before the SPA catch-all) + `src/lib/push.ts` (VAPID public key, subscribe/unsubscribe, test call); Settings → Reminders now has the reminders on/off switch, "Enable phone notifications" and "Send a test notification". Server: Edge Function `timora-push` (`hidden_files/timora-push/index.ts`, `web-push` via esm.sh) with actions `run` (cron secret `PUSH_CRON_SECRET`, 1-minute Supabase Cron — setup in `hidden_files/timora-push/NOTES.md`) and `sendTest` (user JWT, own devices only). No `push_jobs` / `push_deliveries` / `push_vapid_keys` tables: the outbox covers jobs + deliveries, and VAPID keys live in Edge Function secrets. Still to do by the owner: apply the migration, deploy the function, set its secrets, create the cron, test on the phone, then disable the old Muse 1-minute push cron so reminders are not sent twice.
 - Follow-request notifications: see §2.6.
 
 ## 10. Verification marks (Creator)
@@ -347,7 +348,7 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
 
 1. **Username:** no `username` column in the schema, yet @username search, uniqueness (lowercase 3–20) and follow requests depend on it. Add a column + unique index, or confirm where it lives.
 2. **Reminder time:** no `reminder_time` column in `tasks`; schema comment still describes the old "15 min before + at start" derivation. Decide: new column vs. reminder = `start_time`.
-3. **Push tables:** `push_subscriptions, push_jobs, push_deliveries, push_vapid_keys` are not in the schema. Columns, scheduling and the Edge Function/cron that sends push are undefined in the sources.
+3. **Push tables:** `push_subscriptions, push_jobs, push_deliveries, push_vapid_keys` are not in the schema. Columns, scheduling and the Edge Function/cron that sends push are undefined in the sources. — Designed 2026-12-11, see §9 (two tables + Edge Function `timora-push` + 1-minute Supabase Cron; no `push_jobs`/`push_deliveries`/`push_vapid_keys` tables).
 4. **Cross-user RLS:** the schema explicitly says cross-user username search / public profiles are NOT covered and need redesigned RLS, but the app already has them. Design (public profile view/function, follow-request rows, who can read whose posts/messages) is undefined.
 5. **Theme hex values:** 8 theme names only; no per-theme colours (deep/main/vivid/pale roles) in any source.
 6. **Points formula / levels / badges:** confirmed 2026-12-10 — task done 10, focus session 15, lesson/revision done 10, hobby done 5; 8 levels, one per 100 points; 13 milestone badges (see §2.5).
