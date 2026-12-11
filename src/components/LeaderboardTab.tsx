@@ -6,12 +6,15 @@ import {
   deleteLeaderboardEntry,
   getOwnerPoints,
   listLeaderboardEntries,
+  listPublicLeaderboard,
   todayStr,
   updateLeaderboardEntry,
   weekStartStr,
   type LeaderboardEntry,
   type OwnerPoints,
+  type PublicBoardRow,
 } from '../lib/data'
+import { avatarUrl } from '../lib/profile'
 import {
   BADGES,
   isBadgeUnlocked,
@@ -19,18 +22,20 @@ import {
   pointsToNextLevel,
 } from '../lib/points'
 
-// Leaderboard — Phase 4. The owner's points are computed live from real
-// data (tasks, focus sessions, lessons, hobbies); manual competitors are
-// stored in `leaderboard_entries`. Social people join the board in the
-// Social phase. Star of the Week is the week's top earner — only the owner
-// has dated activity, so the star is the owner when she earned points
-// this week; competitors' points are totals they entered.
+// Leaderboard — Phase 4, extended 2026-12-11: every real Timora user
+// competes on the board. Their points are computed server-side by
+// `get_leaderboard()` (same formula as the owner's live points); manual
+// competitors from `leaderboard_entries` stay as extra rows for people
+// who are not in the app. Star of the Week is the week's top earner
+// among real users.
 
 interface BoardRow {
   key: string
   name: string
   emoji: string
+  avatarPath?: string | null
   points: number
+  weeklyPoints: number
   isOwner: boolean
   isCreator: boolean
   entryId?: number
@@ -43,6 +48,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
   const { profile } = useAuth()
   const [ownerPoints, setOwnerPoints] = useState<OwnerPoints | null>(null)
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
+  const [publicRows, setPublicRows] = useState<PublicBoardRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -58,12 +64,14 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
     setLoading(true)
     setError(false)
     try {
-      const [op, list] = await Promise.all([
+      const [op, list, pub] = await Promise.all([
         getOwnerPoints(userId),
         listLeaderboardEntries(userId),
+        listPublicLeaderboard(),
       ])
       setOwnerPoints(op)
       setEntries(list)
+      setPublicRows(pub)
     } catch {
       setError(true)
     } finally {
@@ -96,27 +104,32 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
   }
 
   const ownerName = profile?.display_name ?? t('leaderboard.you')
-  const ownerInitials = ownerName
-    .split(' ')
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
   const rows: BoardRow[] = [
-    {
-      key: 'owner',
-      name: ownerName,
-      emoji: ownerInitials,
-      points: ownerPoints.points,
-      isOwner: true,
-      isCreator: profile?.is_creator ?? false,
-    },
+    // Every real user, with live points from the server. The owner is
+    // one of them; her own points card above still uses getOwnerPoints.
+    ...publicRows.map((r) => ({
+      key: `user-${r.user_id}`,
+      name: r.display_name,
+      emoji: r.display_name
+        .split(' ')
+        .map((w) => w[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join('')
+        .toUpperCase(),
+      avatarPath: r.avatar_path,
+      points: r.points,
+      weeklyPoints: r.weekly_points,
+      isOwner: r.user_id === userId,
+      isCreator: r.is_creator,
+    })),
     ...entries.map((e) => ({
       key: `entry-${e.id}`,
       name: e.name,
       emoji: e.emoji ?? '👤',
+      avatarPath: null,
       points: e.points,
+      weeklyPoints: 0,
       isOwner: false,
       isCreator: false,
       entryId: e.id,
@@ -125,7 +138,11 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
 
   const nextLevel = pointsToNextLevel(ownerPoints.points)
   const weekStart = weekStartStr(todayStr())
-  const hasStar = ownerPoints.weeklyPoints > 0
+  // Star of the Week: the real user who earned the most points this week.
+  const starRow = [...publicRows]
+    .sort((a, b) => b.weekly_points - a.weekly_points)
+    .at(0)
+  const hasStar = (starRow?.weekly_points ?? 0) > 0
 
   async function handleAdd(): Promise<void> {
     const trimmed = name.trim()
@@ -135,6 +152,9 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
     }
     if (
       entries.some((e) => e.name.toLowerCase() === trimmed.toLowerCase()) ||
+      publicRows.some(
+        (r) => r.display_name.toLowerCase() === trimmed.toLowerCase(),
+      ) ||
       trimmed.toLowerCase() === ownerName.toLowerCase()
     ) {
       setFormError(t('leaderboard.duplicateName'))
@@ -218,14 +238,14 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
 
       <div className={`card lb-star ${hasStar ? '' : 'lb-star-empty'}`}>
         <h2>⭐ {t('leaderboard.starOfWeek')}</h2>
-        {hasStar ? (
+        {hasStar && starRow ? (
           <div className="lb-certificate">
             <div className="lb-certificate-title">
               {t('leaderboard.starCertificate')}
             </div>
-            <div className="lb-certificate-name">{ownerName}</div>
+            <div className="lb-certificate-name">{starRow.display_name}</div>
             <p>
-              {weekStart} · {ownerPoints.weeklyPoints}{' '}
+              {weekStart} · {starRow.weekly_points}{' '}
               {t('leaderboard.weeklyPoints')}
             </p>
           </div>
@@ -240,7 +260,15 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
           {rows.slice(0, 3).map((row, i) => (
             <div key={row.key} className={`lb-podium-spot lb-place-${i + 1}`}>
               <div className="lb-medal">{MEDALS[i]}</div>
-              <div className="lb-podium-emoji">{row.emoji}</div>
+              {row.avatarPath && avatarUrl(row.avatarPath) ? (
+                <img
+                  className="lb-podium-avatar"
+                  src={avatarUrl(row.avatarPath) as string}
+                  alt=""
+                />
+              ) : (
+                <div className="lb-podium-emoji">{row.emoji}</div>
+              )}
               <div className="lb-podium-name">
                 {row.name}
                 {row.isCreator && <span className="verified-check">✓</span>}
@@ -256,7 +284,15 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
               className={`lb-row ${row.isOwner ? 'lb-row-owner' : ''}`}
             >
               <span className="lb-rank">{i + 1}</span>
-              <span className="lb-row-emoji">{row.emoji}</span>
+              {row.avatarPath && avatarUrl(row.avatarPath) ? (
+                <img
+                  className="lb-row-avatar"
+                  src={avatarUrl(row.avatarPath) as string}
+                  alt=""
+                />
+              ) : (
+                <span className="lb-row-emoji">{row.emoji}</span>
+              )}
               <span className="lb-row-name">
                 {row.name}
                 {row.isOwner && ` (${t('leaderboard.you')})`}

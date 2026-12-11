@@ -1046,6 +1046,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .lb-place-3 { order: 3; }
 .lb-medal { font-size: 22px; }
 .lb-podium-emoji { font-size: 20px; font-weight: 700; margin-top: 4px; }
+.lb-podium-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; margin-top: 4px; }
 .lb-podium-name { font-size: 13px; font-weight: 700; word-break: break-word; }
 .lb-podium-points { font-size: 15px; font-weight: 800; color: var(--accent); }
 .lb-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -1060,6 +1061,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .lb-row-owner { border: 1.5px solid var(--accent); }
 .lb-rank { font-weight: 800; min-width: 20px; text-align: center; }
 .lb-row-emoji { font-size: 16px; font-weight: 700; min-width: 24px; text-align: center; }
+.lb-row-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .lb-row-name { flex: 1; font-weight: 600; word-break: break-word; }
 .lb-row-points { font-weight: 800; }
 .lb-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

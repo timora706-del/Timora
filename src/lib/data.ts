@@ -900,3 +900,24 @@ export async function deleteLeaderboardEntry(id: number): Promise<void> {
   const { error } = await client.from('leaderboard_entries').delete().eq('id', id)
   if (error) throw error
 }
+
+/** One row of the public leaderboard: every real Timora user with their
+ *  live points, computed server-side by `get_leaderboard()` (same formula
+ *  as getOwnerPoints). Only safe public columns are returned. */
+export interface PublicBoardRow {
+  user_id: string
+  display_name: string
+  username: string | null
+  avatar_path: string | null
+  is_creator: boolean
+  points: number
+  weekly_points: number
+  level: number
+}
+
+export async function listPublicLeaderboard(): Promise<PublicBoardRow[]> {
+  const client = requireClient()
+  const { data, error } = await client.rpc('get_leaderboard')
+  if (error) throw error
+  return (data ?? []) as PublicBoardRow[]
+}
