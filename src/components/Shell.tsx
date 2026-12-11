@@ -16,6 +16,7 @@ import {
   declineRequest,
   getPublicProfiles,
   listIncomingRequests,
+  searchProfiles,
   type FollowRequestRow,
   type PublicProfile,
 } from '../lib/social'
@@ -840,9 +841,11 @@ function AssistantNameScreen({ onBack }: { onBack: () => void }) {
   )
 }
 
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/
+
 function AccountScreen({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLang()
-  const { profile, user, signOut, changePassword, refreshProfile } = useAuth()
+  const { profile, user, signOut, changePassword, changeEmail, refreshProfile } = useAuth()
   const [profileType, setProfileType] = useState<ProfileType>(
     profile?.profile_type ?? 'student',
   )
@@ -854,8 +857,88 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
   const [pwDone, setPwDone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [showEdit, setShowEdit] = useState(false)
+  const [editName, setEditName] = useState('')
+  const [editUsername, setEditUsername] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editEmail, setEditEmail] = useState('')
+  const [editPw, setEditPw] = useState('')
+  const [editBusy, setEditBusy] = useState(false)
+  const [editErrorKey, setEditErrorKey] = useState<string | null>(null)
+  const [editDone, setEditDone] = useState(false)
+  const [emailSent, setEmailSent] = useState(false)
   const captchaRef = useRef<HCaptchaFieldHandle | null>(null)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+
+  const openEdit = () => {
+    setEditName(profile?.display_name ?? '')
+    setEditUsername(profile?.username ?? '')
+    setEditPhone(profile?.phone ?? '')
+    setEditEmail(user?.email ?? '')
+    setEditPw('')
+    setEditErrorKey(null)
+    setEditDone(false)
+    setEmailSent(false)
+    setShowEdit(true)
+  }
+
+  const submitEdit = async () => {
+    if (!user) return
+    const name = editName.trim()
+    const cleanUsername = editUsername.trim().toLowerCase()
+    const email = editEmail.trim()
+    if (!name) {
+      setEditErrorKey('common.saveError')
+      return
+    }
+    if (!USERNAME_RE.test(cleanUsername)) {
+      setEditErrorKey('auth.usernameInvalid')
+      return
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setEditErrorKey('account.invalidEmail')
+      return
+    }
+    const emailChanged = email !== user.email
+    if (emailChanged && !editPw) {
+      setEditErrorKey('account.passwordRequired')
+      return
+    }
+    setEditBusy(true)
+    setEditErrorKey(null)
+    try {
+      // Is the new @username free? searchProfiles only returns other
+      // users' safe columns, so an exact match there means taken.
+      if (cleanUsername !== profile?.username) {
+        const matches = await searchProfiles(user.id, cleanUsername)
+        if (matches.some((p) => (p.username ?? '').toLowerCase() === cleanUsername)) {
+          setEditErrorKey('auth.usernameTaken')
+          setEditBusy(false)
+          return
+        }
+      }
+      await saveProfile(user.id, {
+        display_name: name,
+        username: cleanUsername,
+        phone: editPhone.trim() || null,
+      })
+      if (emailChanged) {
+        const res = await changeEmail(email, editPw)
+        if (!res.ok) {
+          setEditErrorKey(res.errorKey ?? 'common.saveError')
+          setEditBusy(false)
+          return
+        }
+        setEmailSent(true)
+      }
+      await refreshProfile()
+      setEditDone(true)
+    } catch {
+      setEditErrorKey('common.saveError')
+    } finally {
+      setEditBusy(false)
+    }
+  }
 
   const switchType = async (pt: ProfileType) => {
     setProfileType(pt)
@@ -896,6 +979,116 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
     setConfirmPw('')
   }
 
+  if (showEdit) {
+    const emailChanged = editEmail.trim() !== (user?.email ?? '')
+    return (
+      <div>
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => setShowEdit(false)}
+        >
+          {lang === 'ar' ? '›' : '‹'} {t('common.back')}
+        </button>
+        <div className="card">
+          <h2>{t('account.editDetails')}</h2>
+          {editDone ? (
+            <div className="success-box">
+              {t('account.saved')}
+              {emailSent && (
+                <>
+                  <br />
+                  {t('account.emailChangeSent')}
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {editErrorKey && <div className="error-box">{t(editErrorKey)}</div>}
+              <div className="field">
+                <label htmlFor="edit-display-name">{t('auth.displayName')}</label>
+                <input
+                  id="edit-display-name"
+                  className="text-input"
+                  type="text"
+                  value={editName}
+                  disabled={editBusy}
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="edit-username">{t('auth.username')}</label>
+                <input
+                  id="edit-username"
+                  className="text-input"
+                  type="text"
+                  autoComplete="username"
+                  value={editUsername}
+                  disabled={editBusy}
+                  onChange={(e) => setEditUsername(e.target.value)}
+                />
+                <div className="hint">{t('auth.usernameHint')}</div>
+              </div>
+              <div className="field">
+                <label htmlFor="edit-phone">{t('account.phone')}</label>
+                <input
+                  id="edit-phone"
+                  className="text-input"
+                  type="tel"
+                  autoComplete="tel"
+                  value={editPhone}
+                  disabled={editBusy}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="edit-email">{t('auth.email')}</label>
+                <input
+                  id="edit-email"
+                  className="text-input"
+                  type="email"
+                  autoComplete="email"
+                  value={editEmail}
+                  disabled={editBusy}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                />
+              </div>
+              {emailChanged && (
+                <div className="field">
+                  <label htmlFor="edit-password">{t('auth.currentPassword')}</label>
+                  <input
+                    id="edit-password"
+                    className="text-input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={editPw}
+                    disabled={editBusy}
+                    onChange={(e) => setEditPw(e.target.value)}
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn mt-8"
+                disabled={editBusy || !editName.trim() || !editUsername.trim() || !editEmail.trim()}
+                onClick={() => void submitEdit()}
+              >
+                {t('common.save')}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => setShowEdit(false)}
+              >
+                {t('common.cancel')}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div>
       <button type="button" className="link-btn" onClick={onBack}>
@@ -916,6 +1109,9 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
           </p>
         )}
         <p className="muted">{t('auth.signedIn')}</p>
+        <button type="button" className="btn secondary mt-8" onClick={openEdit}>
+          {t('account.editDetails')}
+        </button>
       </div>
 
       <div className="card">

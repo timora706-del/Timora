@@ -106,6 +106,10 @@ interface AuthContextValue {
     newPassword: string,
     captchaToken?: string,
   ) => Promise<AuthResult>
+  changeEmail: (
+    newEmail: string,
+    currentPassword: string,
+  ) => Promise<AuthResult>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
 }
@@ -316,6 +320,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true }
     }
 
+    async function changeEmail(
+      newEmail: string,
+      currentPassword: string,
+    ): Promise<AuthResult> {
+      if (!supabase) return noClient()
+      const email = user?.email
+      if (!email) return { ok: false, errorKey: 'auth.somethingWrong' }
+      // Verify the current password first: an email change must prove
+      // the account owner asked for it. Supabase then sends a
+      // confirmation email to the NEW address; the address only changes
+      // once the user confirms it there.
+      const check = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      })
+      if (check.error) {
+        return { ok: false, errorKey: 'auth.wrongCurrentPassword' }
+      }
+      const { error } = await supabase.auth.updateUser({ email: newEmail })
+      if (error) return { ok: false, errorKey: mapError(error) }
+      return { ok: true }
+    }
+
     async function signOut(): Promise<void> {
       if (!supabase) return
       await supabase.auth.signOut()
@@ -338,6 +365,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendSignupCode,
       resendRecoveryCode,
       changePassword,
+      changeEmail,
       signOut,
       refreshProfile,
     }
