@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../lib/lang'
+import { genderLabel } from '../lib/profile'
 import {
   approveRequest,
   createGroup,
@@ -1779,6 +1780,11 @@ function ProfileView({
             </h2>
             {profile.username && <p>@{profile.username}</p>}
             {profile.bio && <p>{profile.bio}</p>}
+            {genderLabel(t, profile.gender) && (
+              <p>
+                {t('account.gender')}: {genderLabel(t, profile.gender)}
+              </p>
+            )}
             <p>
               <strong>{following}</strong> {t('social.followingCount')} ·{' '}
               <strong>{followers}</strong> {t('social.followersCount')}

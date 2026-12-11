@@ -9,7 +9,7 @@
 
 import { supabase } from './supabase'
 import { requireClient } from './data'
-import type { Visibility } from './profile'
+import type { Gender, Visibility } from './profile'
 
 export interface PublicProfile {
   id: string
@@ -19,6 +19,7 @@ export interface PublicProfile {
   is_creator: boolean
   visibility: Visibility
   bio: string | null
+  gender: Gender | null
 }
 
 export interface FollowRelation {

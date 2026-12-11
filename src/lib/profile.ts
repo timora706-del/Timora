@@ -9,6 +9,18 @@ export type ProfileType = 'student' | 'worker'
 export type Visibility = 'public' | 'private'
 export type Gender = 'female' | 'male' | 'other' | 'prefer_not_to_say'
 
+/** Localised label for a gender value, or null when not set. */
+export function genderLabel(
+  t: (key: string) => string,
+  gender: Gender | null | undefined,
+): string | null {
+  if (!gender) return null
+  if (gender === 'female') return t('account.genderFemale')
+  if (gender === 'male') return t('account.genderMale')
+  if (gender === 'other') return t('account.genderOther')
+  return t('account.genderPreferNotToSay')
+}
+
 export interface Profile {
   id: string
   display_name: string

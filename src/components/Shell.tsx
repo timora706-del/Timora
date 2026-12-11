@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { useLang } from '../lib/lang'
 import { LANGUAGES, type Language } from '../lib/i18n'
 import { getTheme, THEMES, type ThemeId } from '../lib/themes'
-import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, saveProfile, saveSettings, uploadAvatar, type Gender, type ProfileType } from '../lib/profile'
+import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, genderLabel, saveProfile, saveSettings, uploadAvatar, type Gender, type ProfileType } from '../lib/profile'
 import {
   countRemainingToday,
   listTasksForDay,
@@ -1263,16 +1263,9 @@ function AccountScreen({
         </h2>
         {profile?.username && <p>@{profile.username}</p>}
         {profile?.bio && <p>{profile.bio}</p>}
-        {profile?.gender && (
+        {genderLabel(t, profile?.gender) && (
           <p>
-            {t('account.gender')}:{' '}
-            {profile.gender === 'female'
-              ? t('account.genderFemale')
-              : profile.gender === 'male'
-                ? t('account.genderMale')
-                : profile.gender === 'other'
-                  ? t('account.genderOther')
-                  : t('account.genderPreferNotToSay')}
+            {t('account.gender')}: {genderLabel(t, profile?.gender)}
           </p>
         )}
         <p>{user?.email}</p>
