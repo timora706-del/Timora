@@ -860,6 +860,13 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 function AccountScreen({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLang()
   const { profile, user, signOut, changePassword, changeEmail, refreshProfile } = useAuth()
+  const initials = (profile?.display_name ?? user?.email ?? 'T')
+    .split(' ')
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
   const [profileType, setProfileType] = useState<ProfileType>(
     profile?.profile_type ?? 'student',
   )
@@ -1064,9 +1071,6 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
             <>
               {editErrorKey && <div className="error-box">{t(editErrorKey)}</div>}
               <div className="field">
-                {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
-                  <img className="account-photo" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
-                ) : null}
                 {photoErrorKey && <div className="error-box">{t(photoErrorKey)}</div>}
                 <input
                   ref={photoInputRef}
@@ -1075,13 +1079,21 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
                   style={{ display: 'none' }}
                   onChange={(e) => void handlePhotoFile(e.target.files?.[0])}
                 />
+                {/* The photo itself is the change control: tap it to pick
+                    a new one. Without a photo it shows your initials. */}
                 <button
                   type="button"
-                  className="btn secondary"
+                  className="photo-picker"
                   disabled={photoBusy}
                   onClick={() => photoInputRef.current?.click()}
+                  aria-label={t('account.changePhoto')}
                 >
-                  {t('account.changePhoto')}
+                  {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
+                    <img className="account-photo" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
+                  ) : (
+                    <span className="account-photo-placeholder">{initials}</span>
+                  )}
+                  <span className="photo-picker-badge">📷</span>
                 </button>
                 {profile?.avatar_path && (
                   <button
@@ -1186,7 +1198,9 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
       <div className="card">
         {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
           <img className="account-photo" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
-        ) : null}
+        ) : (
+          <span className="account-photo-placeholder">{initials}</span>
+        )}
         <h2>
           {profile?.display_name ?? user?.email}
           {profile?.is_creator && <span className="verified-check">✓</span>}

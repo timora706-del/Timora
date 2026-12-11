@@ -102,6 +102,55 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
   display: block;
   margin-bottom: 10px;
 }
+.account-photo-placeholder {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--c-vivid);
+  color: #fff;
+  font-weight: 700;
+  font-size: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+/* The photo itself is the change control: tap the picture to pick a new
+ * one. The camera badge marks it as editable. */
+.photo-picker {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+.photo-picker .account-photo,
+.photo-picker .account-photo-placeholder {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 0;
+}
+.photo-picker .account-photo-placeholder {
+  font-size: 30px;
+}
+.photo-picker-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--c-vivid);
+  color: #fff;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--c-bg);
+}
 .icon-btn {
   width: 44px;
   height: 44px;
