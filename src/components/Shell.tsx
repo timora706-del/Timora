@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { useLang } from '../lib/lang'
 import { LANGUAGES, type Language } from '../lib/i18n'
 import { getTheme, THEMES, type ThemeId } from '../lib/themes'
-import { assistantNameOf, DEFAULT_ASSISTANT_NAME, saveProfile, saveSettings, type ProfileType } from '../lib/profile'
+import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, saveProfile, saveSettings, uploadAvatar, type ProfileType } from '../lib/profile'
 import {
   countRemainingToday,
   listTasksForDay,
@@ -188,7 +188,11 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           onClick={() => setAccountOpen(true)}
           aria-label={t('settings.myAccount')}
         >
-          {initials}
+          {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
+            <img className="avatar-img" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
+          ) : (
+            initials
+          )}
         </button>
       </header>
 
@@ -411,7 +415,7 @@ function NotificationsSheet({
   )
 }
 
-type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders' | 'assistant'
+type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders' | 'assistant' | 'account'
 
 function SettingsScreen({
   night,
@@ -425,7 +429,7 @@ function SettingsScreen({
   onThemeId: (id: ThemeId) => void
 }) {
   const { t, lang, setLang } = useLang()
-  const { user, settings } = useAuth()
+  const { user, profile, settings } = useAuth()
   const [view, setView] = useState<SettingsView>('menu')
 
   const persist = async (patch: Parameters<typeof saveSettings>[1]) => {
@@ -556,8 +560,18 @@ function SettingsScreen({
     return <AssistantNameScreen onBack={() => setView('menu')} />
   }
 
+  if (view === 'account') {
+    return <AccountScreen onBack={() => setView('menu')} />
+  }
+
   const theme = getTheme(themeId)
   const bars: { view: SettingsView; icon: string; title: string; value: string }[] = [
+    {
+      view: 'account',
+      icon: '👤',
+      title: t('settings.myAccount'),
+      value: profile?.display_name ?? user?.email ?? '',
+    },
     {
       view: 'language',
       icon: '🌐',
@@ -867,6 +881,9 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
   const [editErrorKey, setEditErrorKey] = useState<string | null>(null)
   const [editDone, setEditDone] = useState(false)
   const [emailSent, setEmailSent] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoErrorKey, setPhotoErrorKey] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement | null>(null)
   const captchaRef = useRef<HCaptchaFieldHandle | null>(null)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
 
@@ -940,6 +957,47 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const handlePhotoFile = async (file: File | undefined) => {
+    if (!file || !user) return
+    if (!file.type.startsWith('image/')) {
+      setPhotoErrorKey('account.photoNotImage')
+      return
+    }
+    if (file.size > AVATAR_MAX_BYTES) {
+      setPhotoErrorKey('account.photoTooBig')
+      return
+    }
+    setPhotoBusy(true)
+    setPhotoErrorKey(null)
+    try {
+      const oldPath = profile?.avatar_path
+      const path = await uploadAvatar(user.id, file)
+      await saveProfile(user.id, { avatar_path: path })
+      await refreshProfile()
+      if (oldPath) void deleteAvatar(oldPath)
+    } catch {
+      setPhotoErrorKey('common.saveError')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  const handleRemovePhoto = async () => {
+    if (!user || !profile?.avatar_path) return
+    const oldPath = profile.avatar_path
+    setPhotoBusy(true)
+    setPhotoErrorKey(null)
+    try {
+      await saveProfile(user.id, { avatar_path: null })
+      await refreshProfile()
+      void deleteAvatar(oldPath)
+    } catch {
+      setPhotoErrorKey('common.saveError')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
   const switchType = async (pt: ProfileType) => {
     setProfileType(pt)
     if (!user) return
@@ -1005,6 +1063,37 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
           ) : (
             <>
               {editErrorKey && <div className="error-box">{t(editErrorKey)}</div>}
+              <div className="field">
+                {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
+                  <img className="account-photo" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
+                ) : null}
+                {photoErrorKey && <div className="error-box">{t(photoErrorKey)}</div>}
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handlePhotoFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={photoBusy}
+                  onClick={() => photoInputRef.current?.click()}
+                >
+                  {t('account.changePhoto')}
+                </button>
+                {profile?.avatar_path && (
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={photoBusy}
+                    onClick={() => void handleRemovePhoto()}
+                  >
+                    {t('account.removePhoto')}
+                  </button>
+                )}
+              </div>
               <div className="field">
                 <label htmlFor="edit-display-name">{t('auth.displayName')}</label>
                 <input
@@ -1095,6 +1184,9 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
         {lang === 'ar' ? '›' : '‹'} {t('common.back')}
       </button>
       <div className="card">
+        {profile?.avatar_path && avatarUrl(profile.avatar_path) ? (
+          <img className="account-photo" src={avatarUrl(profile.avatar_path) ?? ''} alt="" />
+        ) : null}
         <h2>
           {profile?.display_name ?? user?.email}
           {profile?.is_creator && <span className="verified-check"> ✓</span>}

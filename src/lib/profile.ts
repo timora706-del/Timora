@@ -49,6 +49,36 @@ export function assistantNameOf(
   return settings?.assistant_name?.trim() || DEFAULT_ASSISTANT_NAME
 }
 
+export const AVATAR_BUCKET = 'avatars'
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024
+
+/** Public URL for an avatar object path (bucket `avatars` is public). */
+export function avatarUrl(path: string | null | undefined): string | null {
+  if (!path || !supabase) return null
+  return supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+/** Upload a new profile photo for a user; returns the stored object path.
+ *  The file gets a unique name (so the new photo never shows a cached old
+ *  one); the previous avatar is removed best-effort. */
+export async function uploadAvatar(userId: string, file: File): Promise<string> {
+  if (!supabase) throw new Error('no client')
+  if (!file.type.startsWith('image/')) throw new Error('not-image')
+  if (file.size > AVATAR_MAX_BYTES) throw new Error('too-big')
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const path = `${userId}/avatar-${Date.now()}.${ext}`
+  const { error } = await supabase.storage
+    .from(AVATAR_BUCKET)
+    .upload(path, file, { upsert: false, contentType: file.type })
+  if (error) throw error
+  return path
+}
+
+export async function deleteAvatar(path: string): Promise<void> {
+  if (!supabase) return
+  await supabase.storage.from(AVATAR_BUCKET).remove([path])
+}
+
 export async function loadProfile(userId: string): Promise<Profile | null> {
   if (!supabase) return null
   const { data, error } = await supabase
