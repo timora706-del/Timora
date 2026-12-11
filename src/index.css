@@ -748,6 +748,12 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
   flex-direction: column;
   background: var(--bg);
 }
+/* With the bottom dock shown under the chat: the chat layer ends above
+ * the dock (dock height 56px + safe area) instead of covering it. */
+.ai-chat-with-dock {
+  height: auto;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+}
 .ai-chat-topbar {
   flex: none;
   display: flex;

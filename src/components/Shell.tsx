@@ -66,7 +66,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
   const assistantName = assistantNameOf(settings)
   const [tab, setTab] = useState<TabId>('today')
   const [accountOpen, setAccountOpen] = useState(false)
-  // AI Chat is full-screen (no header, no dock): remember where to go back.
+  // AI Chat is full-screen (no header, dock shown): remember where to go back.
   const [chatReturnTab, setChatReturnTab] = useState<TabId>('today')
   const [routineRefreshKey, setRoutineRefreshKey] = useState(0)
   const [remainingToday, setRemainingToday] = useState(0)
@@ -159,10 +159,42 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
     { id: 'settings', icon: '⚙️', label: t('tabs.settings') },
   ]
 
-  // AI Chat takes the whole app screen: header and bottom dock hidden,
-  // writing box pinned at the bottom; Back returns to the previous tab.
+  // The bottom dock (Today, Week, Study/Work, AI, Leaderboard, Social,
+  // Settings) — identical everywhere, including under the AI chat.
+  const dock = (
+    <nav className="bottom-dock" aria-label="Tabs">
+      {tabs.map((tb) => (
+        <button
+          key={tb.id}
+          type="button"
+          className={`dock-btn ${tab === tb.id && !accountOpen ? 'active' : ''}`}
+          onClick={() => {
+            setAccountOpen(false)
+            if (tb.id === 'aiChat') setChatReturnTab(tab)
+            setTab(tb.id)
+          }}
+        >
+          <span className="dock-icon">{tb.icon}</span>
+          <span className="dock-label">{tb.label}</span>
+        </button>
+      ))}
+    </nav>
+  )
+
+  // AI Chat takes the whole app screen except the bottom dock: header
+  // hidden, writing box pinned at the bottom above the dock; Back returns
+  // to the previous tab.
   if (tab === 'aiChat' && user) {
-    return <AiChatTab userId={user.id} onBack={() => setTab(chatReturnTab)} />
+    return (
+      <>
+        <AiChatTab
+          userId={user.id}
+          onBack={() => setTab(chatReturnTab)}
+          withDock
+        />
+        {dock}
+      </>
+    )
   }
 
   return (
@@ -260,23 +292,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         />
       )}
 
-      <nav className="bottom-dock" aria-label="Tabs">
-        {tabs.map((tb) => (
-          <button
-            key={tb.id}
-            type="button"
-            className={`dock-btn ${tab === tb.id && !accountOpen ? 'active' : ''}`}
-            onClick={() => {
-              setAccountOpen(false)
-              if (tb.id === 'aiChat') setChatReturnTab(tab)
-              setTab(tb.id)
-            }}
-          >
-            <span className="dock-icon">{tb.icon}</span>
-            <span className="dock-label">{tb.label}</span>
-          </button>
-        ))}
-      </nav>
+      {dock}
     </>
   )
 }

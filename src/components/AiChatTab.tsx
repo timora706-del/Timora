@@ -91,9 +91,11 @@ const SUGGESTION_KEYS = [
 interface AiChatTabProps {
   userId: string
   onBack: () => void
+  /** Show the bottom dock under the chat (the dock stays visible). */
+  withDock?: boolean
 }
 
-export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
+export default function AiChatTab({ userId, onBack, withDock = false }: AiChatTabProps) {
   const { lang, t } = useLang()
   const { settings } = useAuth()
   const assistantName = assistantNameOf(settings)
@@ -235,7 +237,7 @@ export default function AiChatTab({ userId, onBack }: AiChatTabProps) {
   const empty = messages.length === 0
 
   return (
-    <div className="ai-chat">
+    <div className={`ai-chat${withDock ? ' ai-chat-with-dock' : ''}`}>
       <div className="ai-chat-topbar">
         <button type="button" className="link-btn" onClick={onBack}>
           {lang === 'ar' ? '›' : '‹'} {t('common.back')}
