@@ -224,6 +224,7 @@ export interface UserPost {
 export interface FeedPost extends UserPost {
   likeCount: number
   likedByMe: boolean
+  commentCount: number
 }
 
 async function attachLikes(
@@ -244,10 +245,20 @@ async function attachLikes(
     counts.set(row.post_id, (counts.get(row.post_id) ?? 0) + 1)
     if (row.user_id === myId) liked.add(row.post_id)
   }
+  const { data: commentRows, error: commentError } = await client
+    .from('post_comments')
+    .select('post_id')
+    .in('post_id', ids)
+  if (commentError) throw commentError
+  const commentCounts = new Map<number, number>()
+  for (const row of (commentRows ?? []) as { post_id: number }[]) {
+    commentCounts.set(row.post_id, (commentCounts.get(row.post_id) ?? 0) + 1)
+  }
   return posts.map((p) => ({
     ...p,
     likeCount: counts.get(p.id) ?? 0,
     likedByMe: liked.has(p.id),
+    commentCount: commentCounts.get(p.id) ?? 0,
   }))
 }
 
@@ -448,6 +459,54 @@ export async function unlikePost(postId: number, myId: string): Promise<void> {
     .delete()
     .eq('post_id', postId)
     .eq('user_id', myId)
+  if (error) throw error
+}
+
+// ---------- Post comments (post_comments) ----------
+
+export interface PostComment {
+  id: number
+  post_id: number
+  user_id: string
+  text: string
+  created_at: string
+}
+
+/** Comments on one post, oldest first. */
+export async function listComments(postId: number): Promise<PostComment[]> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('post_comments')
+    .select('*')
+    .eq('post_id', postId)
+    .order('created_at', { ascending: true })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as PostComment[]
+}
+
+export async function addComment(
+  postId: number,
+  myId: string,
+  text: string,
+): Promise<PostComment> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('post_comments')
+    .insert({ post_id: postId, user_id: myId, text: text.trim() })
+    .select()
+    .single()
+  if (error) throw error
+  return data as PostComment
+}
+
+/** Delete a comment: allowed for its author or the post's author (RLS). */
+export async function deleteComment(commentId: number): Promise<void> {
+  const client = requireClient()
+  const { error } = await client
+    .from('post_comments')
+    .delete()
+    .eq('id', commentId)
   if (error) throw error
 }
 

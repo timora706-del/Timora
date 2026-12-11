@@ -67,7 +67,7 @@ nouveautés slide; the five files never enumerate the dock exactly (see §11).
 
 ### 2.4 AI Chat (own tab)
 - Free conversation with an AI that knows the user's real data: today's tasks, upcoming lessons/exams, hobbies, mood, points and level.
-- Answers in the app language; **auto-detects the language of each message** (en/fr/ar — Darija in Arabic or Latin letters gets a Fusha reply) and answers fully in that language, even if the app language differs.
+- Answers in the app language; **auto-detects the language of each message** (Darija, French, Arabic, English, or any other language — unmatched languages are sent as `'auto'` and Gemini detects and answers in that language) and answers fully in that language, even if the app language differs.
 - History saved (`ai_chat_messages`); welcome message, ready-made suggestions, typing indicator, button to delete the conversation. If the AI is unavailable, a simple answer from the user's own data, labelled as such **[memory]**.
 - Full-screen tab: header hidden on the chat tab, bottom dock stays visible under the chat (unchanged) and the chat ends above it; writing box pinned at the bottom above the dock; labelled Back button returns to the previous tab; intro text only while the conversation is empty **[memory]**.
 - No "Replied in …" language badge on AI replies **[memory]**.
@@ -130,7 +130,7 @@ all its data. `updated_at` kept fresh by `set_updated_at()` trigger.
 | 18 | `post_likes` | PK (post_id, liker_person_id); liker 0 = me | Likes per person |
 | 19 | `chat_games` | `conversation_id`; `game` chess\|checkers\|sudoku; `state` jsonb NOT NULL (full board); `status` playing\|finished default playing; `winner` me\|them\|draw; `elo_me_before/after`, `elo_them_before/after` int | In-chat games |
 | 20 | `chess_ratings` | `player_key` 'me' \| 'person:%' \| 'group:%'; `rating` int default 1200; `games/wins/losses/draws` int default 0; UNIQUE(user_id, player_key) | Elo per identity, shared across conversations |
-| 21 | `ai_chat_messages` | `role` user\|assistant; `text`; `detected_lang` en\|fr\|ar | AI Chat history |
+| 21 | `ai_chat_messages` | `role` user\|assistant; `text`; `detected_lang` en\|fr\|ar\|darija\|auto | AI Chat history |
 | 22 | `snoozed_reminders` | `task_id`→tasks; `snoozed_until` timestamptz NOT NULL | Alarm snooze state (Snooze 5 min) |
 
 ### 3.1 RLS (all 22 tables, RLS enabled)
@@ -211,15 +211,15 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
   (each build had its own origin); the JWT is the real auth, not cookies.
 - **Model:** Google Gemini `gemini-3.5-flash-lite`, key from the Edge
   Function secret `GEMINI_API_KEY` (never in the app). Temperature 0.7.
-- **Request (all actions):** `{ "action": "<name>", "language": "en"|"fr"|"ar", "payload": {…} }`
-  `language` defaults to `"en"` if absent.
+- **Request (all actions):** `{ "action": "<name>", "language": "en"|"fr"|"ar"|"darija"|"auto", "payload": {…} }`
+  `language` defaults to `"en"` if absent. `generateRoutine` never sends `'auto'` (uses the app language).
 - **Response:** success `{ok:true, result: …}`; errors
   `{ok:false, error:"…"}` with HTTP 405 (non-POST), 400 (unknown action),
   401 (not signed in), 500 (no API key / AI failure).
-- **Language handling:** `languageName()`: fr → French; ar → "Modern
-  Standard Arabic (Fusha) — never Moroccan Darija"; default English.
+- **Language handling:** `languageName()`: fr → French; darija → "Moroccan Darija"; ar → "Modern
+  Standard Arabic (Fusha) — never Moroccan Darija"; **auto → "the same language as the user's message — detect it from the message itself"** (Gemini detects any other language: Chinese, Spanish, …); default English.
   System prompt always includes the Timora philosophy (balance, never skip
-  rest/meals/sleep). All AI answers in the requested language.
+  rest/meals/sleep). All AI answers in the requested language. Client `detectLanguage()` returns `'auto'` only after ruling out Darija/French; Arabic script → ar/darija.
 - **Timeouts / retries:** `callGemini` default 40 000 ms deadline,
   max 4096 output tokens; **chat: 25 000 ms, 1536 tokens**. Up to 2
   attempts: a Gemini **503 is retried once after 2 s** (only if >5 s
@@ -281,8 +281,9 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
   immediately, saved (`user_settings.language`).
 - **Arabic = full RTL:** layout flips (chevrons flip in RTL).
 - **AI language:** per-message auto-detection in AI Chat and the Study
-  Assistant (en/fr/ar; Darija written in Arabic or Latin letters → Fusha
-  reply). The manual Settings selector is the fallback for short/ambiguous
+  Assistant (Darija, French, Arabic, English, or any other language via
+  `'auto'` — Gemini detects and answers in the message's language).
+  The manual Settings selector is the fallback for short/ambiguous
   messages. `ai_chat_messages.detected_lang` stores the detected language.
 - **Replies to the user in chat stay in Moroccan Darija (Arabic script)**
   for the human assistant; app Arabic is Fusha. Do not mix the registers.
@@ -367,6 +368,6 @@ Supabase Auth + `profiles.id = auth.users.id` + `privacy_accepted_at`.
 - **What:** Timora, Smart Daily Life Organizer — Vite + React + TS, mobile-first (480 px column, bottom dock, bottom-sheet modals, 44 px targets, 16 px inputs), Supabase backend, 3 languages (en/fr/ar Fusha, full RTL for Arabic), Day/Night + 8 colour themes.
 - **Backend of record:** the 22-table schema (`hidden_files/timora-supabase-schema.sql`) — per-user RLS, `profiles.id = auth.users.id`, buckets `avatars` (public) / `chat-photos` (private). Start empty.
 - **Auth:** Supabase Auth, email + 6-digit OTP in 6-box code screens (auto-advance, 60 s resend), forgot-password via code, change password with current-password check, @username (lowercase 3–20, unique), Student/Worker choice, hCaptcha (`captchaToken`) on auth forms, 12-char complex passwords, TOTP MFA.
-- **AI:** one Edge Function `timora-ai` (JWT auth, Gemini `gemini-3.5-flash-lite`): `generateRoutine` (JSON blocks), `askStudyAi` (explain / 5-Q quiz / 8–10 flashcards / revision plan), `chatWithAi` (real user data, last-10 history, 25 s timeout, per-message language auto-detect, Fusha Arabic). No AI key in the client.
+- **AI:** one Edge Function `timora-ai` (JWT auth, Gemini `gemini-3.5-flash-lite`): `generateRoutine` (JSON blocks), `askStudyAi` (explain / 5-Q quiz / 8–10 flashcards / revision plan), `chatWithAi` (real user data, last-10 history, 25 s timeout, per-message language auto-detect incl. `'auto'` for any language, Darija answered in Darija). No AI key in the client.
 - **Key behaviours:** one Reminder time per task, notification exactly at that time (alarm-like, snooze 5 min); points/levels/badges + Leaderboard with weekly Star of the Week certificate; Social with @username search, follow requests for private accounts, groups, DMs/group chat with photos/stickers/games (chess Elo 1200/K=32, checkers, sudoku), posts/feed with likes; Routine Intelligente; Focus Mode Pomodoro 25/50/90/custom.
 - **Do not build on guesswork:** username column, reminder_time column, push tables, cross-user RLS, follow-request storage, theme hex values, points/levels/badges definitions and the AI payload shapes are missing or contradictory in the sources — see §11 and confirm each with the owner before implementing.

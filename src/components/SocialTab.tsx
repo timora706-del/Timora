@@ -10,11 +10,13 @@ import { useLang } from '../lib/lang'
 import { genderLabel } from '../lib/profile'
 import {
   approveRequest,
+  addComment,
   createGroup,
   createPost,
   createStory,
   declineRequest,
   deleteGroup,
+  deleteComment,
   deletePost,
   deletePostPhoto,
   deleteStory,
@@ -41,6 +43,7 @@ import {
   countFollowing,
   getFollowRelation,
   likePost,
+  listComments,
   searchProfiles,
   unfollowUser,
   unlikePost,
@@ -51,6 +54,7 @@ import {
   type FeedPost,
   type FollowRequestRow,
   type FollowRelation,
+  type PostComment,
   type PublicProfile,
   type UserGroup,
   type UserStory,
@@ -690,6 +694,15 @@ function PostCard({
   const [liked, setLiked] = useState(post.likedByMe)
   const [count, setCount] = useState(post.likeCount)
   const [deleting, setDeleting] = useState(false)
+  const [showComments, setShowComments] = useState(false)
+  const [comments, setComments] = useState<PostComment[]>([])
+  const [commentAuthors, setCommentAuthors] = useState<
+    Map<string, PublicProfile>
+  >(new Map())
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [commentText, setCommentText] = useState('')
+  const [sendingComment, setSendingComment] = useState(false)
+  const [commentCount, setCommentCount] = useState(post.commentCount)
 
   async function toggleLike(): Promise<void> {
     const next = !liked
@@ -701,6 +714,54 @@ function PostCard({
     } catch {
       setLiked(!next)
       setCount((c) => c + (next ? -1 : 1))
+    }
+  }
+
+  async function openComments(): Promise<void> {
+    const next = !showComments
+    setShowComments(next)
+    if (!next || commentsLoaded) return
+    try {
+      const rows = await listComments(post.id)
+      setComments(rows)
+      setCommentsLoaded(true)
+      const ids = Array.from(new Set(rows.map((c) => c.user_id)))
+      if (ids.length > 0) {
+        const profiles = await getPublicProfiles(ids)
+        setCommentAuthors(new Map(profiles.map((p) => [p.id, p])))
+      }
+    } catch {
+      setShowComments(false)
+    }
+  }
+
+  async function sendComment(): Promise<void> {
+    const text = commentText.trim()
+    if (!text || sendingComment) return
+    setSendingComment(true)
+    try {
+      const created = await addComment(post.id, userId, text)
+      setComments((prev) => [...prev, created])
+      setCommentCount((c) => c + 1)
+      setCommentText('')
+      if (!commentAuthors.has(userId)) {
+        const mine = await getPublicProfile(userId)
+        if (mine) {
+          setCommentAuthors((prev) => new Map(prev).set(userId, mine))
+        }
+      }
+    } finally {
+      setSendingComment(false)
+    }
+  }
+
+  async function removeComment(comment: PostComment): Promise<void> {
+    try {
+      await deleteComment(comment.id)
+      setComments((prev) => prev.filter((c) => c.id !== comment.id))
+      setCommentCount((c) => Math.max(0, c - 1))
+    } catch {
+      // Keep the comment visible when the delete fails.
     }
   }
 
@@ -729,9 +790,18 @@ function PostCard({
         <img className="post-photo" src={postPhotoUrl(post.photo_path) ?? ''} alt="" />
       )}
       <div className="row-between">
-        <button type="button" className="link-btn" onClick={() => void toggleLike()}>
-          {liked ? '❤️' : '🤍'} {count}
-        </button>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <button type="button" className="link-btn" onClick={() => void toggleLike()}>
+            {liked ? '❤️' : '🤍'} {count}
+          </button>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => void openComments()}
+          >
+            💬 {commentCount}
+          </button>
+        </div>
         {post.author_id === userId && (
           <button
             type="button"
@@ -753,6 +823,57 @@ function PostCard({
           </button>
         )}
       </div>
+      {showComments && (
+        <div className="post-comments">
+          {comments.map((c) => {
+            const ca = commentAuthors.get(c.user_id)
+            const canDelete = c.user_id === userId || post.author_id === userId
+            return (
+              <div key={c.id} className="comment-row">
+                <button
+                  type="button"
+                  className="comment-author"
+                  onClick={() => onOpenProfile(c.user_id)}
+                >
+                  {ca?.display_name ?? t('social.unknownUser')}
+                  {ca?.is_creator && <span className="verified-check">✓</span>}
+                </button>
+                <p className="comment-text">{c.text}</p>
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="link-btn lb-danger comment-delete"
+                    onClick={() => void removeComment(c)}
+                  >
+                    {t('common.delete')}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          <div className="comment-composer">
+            <input
+              type="text"
+              className="field"
+              value={commentText}
+              maxLength={500}
+              placeholder={t('social.writeComment')}
+              onChange={(e) => setCommentText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void sendComment()
+              }}
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!commentText.trim() || sendingComment}
+              onClick={() => void sendComment()}
+            >
+              {t('aiChat.send')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -809,7 +930,7 @@ function FeedView({
       let photoPath: string | null = null
       if (picker.file) photoPath = await uploadPostPhoto(userId, picker.file, 'post')
       const created = await createPost(userId, value, null, photoPath)
-      setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false }, ...prev])
+      setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false, commentCount: 0 }, ...prev])
       setText('')
       picker.clear()
     } finally {
@@ -1739,7 +1860,7 @@ function ProfileView({
       let photoPath: string | null = null
       if (picker.file) photoPath = await uploadPostPhoto(userId, picker.file, 'post')
       const created = await createPost(userId, value, profile.id, photoPath)
-      setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false }, ...prev])
+      setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false, commentCount: 0 }, ...prev])
       setText('')
       picker.clear()
     } finally {
