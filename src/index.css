@@ -694,15 +694,54 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .mt-16 { margin-top: 16px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .badge-creator {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: linear-gradient(90deg, #B8860B, #D4AF37);
+  overflow: hidden;
+  background: linear-gradient(90deg, #B8860B, #D4AF37, #B8860B);
   color: #fff;
   font-size: 11.5px;
   font-weight: 700;
   border-radius: 999px;
   padding: 3px 8px;
+  box-shadow: 0 2px 8px rgba(184, 134, 11, 0.35);
+}
+/* A slow shine sweeping across the Creator badge. */
+.badge-creator::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 60%
+  );
+  transform: translateX(-120%);
+  animation: badge-shine 4s ease-in-out infinite;
+}
+@keyframes badge-shine {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+/* The second pill: pale gold, so the Creator badge stays the star. */
+.badge-professional {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(90deg, #efe3ae, #f7ecc8);
+  color: #7a5c00;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 3px 8px;
+  border: 1px solid rgba(184, 134, 11, 0.35);
 }
 /* Verification mark: a gold circle with a white check inside — the same
  * gold as the Creator badge, in every theme. The gap before it lives here,

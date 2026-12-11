@@ -1226,7 +1226,7 @@ function AccountScreen({
         {profile?.is_creator && (
           <p>
             <span className="badge-creator">★ {t('creator.badge')}</span>{' '}
-            <span className="badge-creator">{t('creator.professional')}</span>
+            <span className="badge-professional">{t('creator.professional')}</span>
           </p>
         )}
         <p className="muted">{t('auth.signedIn')}</p>

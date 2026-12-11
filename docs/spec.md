@@ -76,7 +76,7 @@ nouveautés slide; the five files never enumerate the dock exactly (see §11).
 - Ranking by points, podium (gold/silver/bronze) for the top 3. Includes all Social people (0 pts if none) in its own tab only.
 - **Points:** earned per accomplishment — task done 10, focus session 15, lesson/revision done 10, hobby done 5 **[confirmed 2026-12-10]**. **8 levels** (one per 100 points), **13 badges** (tasks 1/10/50, focus 1/10/25, hobbies 1/10, lessons 1/10, points 100/500, level 8). Points/badges are visible only with the Leaderboard.
 - **Weekly reward:** #1 each week gets a weekly certificate + title "Star of the Week" with a gold star.
-- Owner's own points/level and Social-only people are computed live from tasks/focus/lessons/habits + `social_people`; `leaderboard_entries` holds only manually added competitors (name → points, unique name per user).
+- Every real Timora user competes on the leaderboard (added 2026-12-11 at the user's request): their points/level are computed server-side by SECURITY DEFINER `get_leaderboard()` (same formula as the owner's live points; returns only safe public columns — name, username, avatar path, creator mark, points, weekly points, level), shown with avatars and the gold check; Star of the Week goes to the week's top earner among real users. `leaderboard_entries` holds only manually added competitors (name → points, unique name per user) for people not in the app.
 - Points formula, level thresholds and badge list confirmed 2026-12-10 (see §2.5).
 
 ### 2.6 Social (own tab)
