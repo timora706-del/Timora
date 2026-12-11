@@ -261,7 +261,7 @@ function CreatorMarks({ profile }: { profile: PublicProfile }) {
   if (!profile.is_creator) return null
   return (
     <span>
-      <span className="verified-check"> ✓</span>{' '}
+      <span className="verified-check">✓</span>{' '}
       <span className="badge-creator">★ {t('creator.badge')}</span>{' '}
       <span className="badge-creator">{t('creator.professional')}</span>
     </span>
@@ -383,7 +383,7 @@ function PostCard({
       >
         <span className="post-author-name">
           {author?.display_name ?? t('social.unknownUser')}
-          {author?.is_creator && <span className="verified-check"> ✓</span>}
+          {author?.is_creator && <span className="verified-check">✓</span>}
         </span>
         {author?.username && (
           <span className="post-author-handle">@{author.username}</span>
@@ -643,7 +643,7 @@ function PeopleView({
             >
               <span className="person-name">
                 {p.display_name}
-                {p.is_creator && <span className="verified-check"> ✓</span>}
+                {p.is_creator && <span className="verified-check">✓</span>}
               </span>
               {p.username && <span className="person-handle">@{p.username}</span>}
               {p.visibility === 'private' && (
@@ -677,7 +677,7 @@ function PeopleView({
               >
                 <span className="person-name">
                   {p.display_name}
-                  {p.is_creator && <span className="verified-check"> ✓</span>}
+                  {p.is_creator && <span className="verified-check">✓</span>}
                 </span>
                 {p.username && <span className="person-handle">@{p.username}</span>}
               </button>
@@ -1217,7 +1217,7 @@ function GroupDetailView({
               <span className="person-name">
                 {m.display_name}
                 {m.id === group.owner_id && ` (${t('social.groupOwner')})`}
-                {m.is_creator && <span className="verified-check"> ✓</span>}
+                {m.is_creator && <span className="verified-check">✓</span>}
               </span>
               {m.username && <span className="person-handle">@{m.username}</span>}
             </span>
@@ -1608,7 +1608,7 @@ function RequestsView({
                     >
                       <span className="person-name">
                         {p?.display_name ?? t('social.unknownUser')}
-                        {p?.is_creator && <span className="verified-check"> ✓</span>}
+                        {p?.is_creator && <span className="verified-check">✓</span>}
                       </span>
                       {p?.username && (
                         <span className="person-handle">@{p.username}</span>
@@ -1654,7 +1654,7 @@ function RequestsView({
                     >
                       <span className="person-name">
                         {p?.display_name ?? t('social.unknownUser')}
-                        {p?.is_creator && <span className="verified-check"> ✓</span>}
+                        {p?.is_creator && <span className="verified-check">✓</span>}
                       </span>
                       {p?.username && (
                         <span className="person-handle">@{p.username}</span>

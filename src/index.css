@@ -655,9 +655,25 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
   border-radius: 999px;
   padding: 3px 8px;
 }
-/* Verification check: always the classic verified blue, in every theme —
- * never the theme colour, so the mark reads as "verified" everywhere. */
-.verified-check { color: #1D9BF0; font-weight: 800; }
+/* Verification mark: a gold circle with a white check inside — the same
+ * gold as the Creator badge, in every theme. The gap before it lives here,
+ * so the JSX carries just "✓" with no leading space. */
+.verified-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #B8860B, #D4AF37);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+  flex: none;
+}
 
 /* ---------- AI Chat (full-screen tab) ---------- */
 .ai-chat {

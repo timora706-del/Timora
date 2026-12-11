@@ -243,7 +243,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
               <div className="lb-podium-emoji">{row.emoji}</div>
               <div className="lb-podium-name">
                 {row.name}
-                {row.isCreator && <span className="verified-check"> ✓</span>}
+                {row.isCreator && <span className="verified-check">✓</span>}
               </div>
               <div className="lb-podium-points">{row.points}</div>
             </div>
@@ -260,7 +260,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
               <span className="lb-row-name">
                 {row.name}
                 {row.isOwner && ` (${t('leaderboard.you')})`}
-                {row.isCreator && <span className="verified-check"> ✓</span>}
+                {row.isCreator && <span className="verified-check">✓</span>}
               </span>
               <span className="lb-row-points">{row.points}</span>
               {!row.isOwner && row.entryId !== undefined && (

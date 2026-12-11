@@ -171,7 +171,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         <img className="logo-mark" src="/timora-logo.svg" alt="Timora" />
         <div className="app-title">
           {t('app.name')}
-          {profile?.is_creator && <span className="verified-check"> ✓</span>}
+          {profile?.is_creator && <span className="verified-check">✓</span>}
         </div>
         <button
           type="button"
@@ -355,7 +355,7 @@ function NotificationsSheet({
                   >
                     <span className="person-name">
                       {p?.display_name ?? r.follower_id}
-                      {p?.is_creator && <span className="verified-check"> ✓</span>}
+                      {p?.is_creator && <span className="verified-check">✓</span>}
                     </span>
                     {p?.username && (
                       <span className="person-handle">@{p.username}</span>
@@ -1189,7 +1189,7 @@ function AccountScreen({ onBack }: { onBack: () => void }) {
         ) : null}
         <h2>
           {profile?.display_name ?? user?.email}
-          {profile?.is_creator && <span className="verified-check"> ✓</span>}
+          {profile?.is_creator && <span className="verified-check">✓</span>}
         </h2>
         {profile?.username && <p>@{profile.username}</p>}
         <p>{user?.email}</p>
