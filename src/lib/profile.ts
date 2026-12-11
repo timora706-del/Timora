@@ -7,6 +7,7 @@ import type { ThemeId } from './themes'
 
 export type ProfileType = 'student' | 'worker'
 export type Visibility = 'public' | 'private'
+export type Gender = 'female' | 'male' | 'other' | 'prefer_not_to_say'
 
 export interface Profile {
   id: string
@@ -14,6 +15,7 @@ export interface Profile {
   email: string
   phone: string | null
   bio: string | null
+  gender: Gender | null
   avatar_path: string | null
   profile_type: ProfileType
   visibility: Visibility

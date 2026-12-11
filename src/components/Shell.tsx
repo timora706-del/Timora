@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { useLang } from '../lib/lang'
 import { LANGUAGES, type Language } from '../lib/i18n'
 import { getTheme, THEMES, type ThemeId } from '../lib/themes'
-import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, saveProfile, saveSettings, uploadAvatar, type ProfileType } from '../lib/profile'
+import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, saveProfile, saveSettings, uploadAvatar, type Gender, type ProfileType } from '../lib/profile'
 import {
   countRemainingToday,
   listTasksForDay,
@@ -889,6 +889,10 @@ function AccountScreen({
   const [showEdit, setShowEdit] = useState(startInEdit)
   const [editName, setEditName] = useState(profile?.display_name ?? '')
   const [editUsername, setEditUsername] = useState(profile?.username ?? '')
+  const [editBio, setEditBio] = useState(profile?.bio ?? '')
+  const [editGender, setEditGender] = useState<Gender | ''>(
+    profile?.gender ?? '',
+  )
   const [editPhone, setEditPhone] = useState(profile?.phone ?? '')
   const [editEmail, setEditEmail] = useState(user?.email ?? '')
   const [editPw, setEditPw] = useState('')
@@ -905,6 +909,8 @@ function AccountScreen({
   const openEdit = () => {
     setEditName(profile?.display_name ?? '')
     setEditUsername(profile?.username ?? '')
+    setEditBio(profile?.bio ?? '')
+    setEditGender(profile?.gender ?? '')
     setEditPhone(profile?.phone ?? '')
     setEditEmail(user?.email ?? '')
     setEditPw('')
@@ -959,6 +965,8 @@ function AccountScreen({
       await saveProfile(user.id, {
         display_name: name,
         username: cleanUsername,
+        bio: editBio.trim() || null,
+        gender: editGender || null,
         phone: editPhone.trim() || null,
       })
       if (emailChanged) {
@@ -1146,6 +1154,39 @@ function AccountScreen({
                 <div className="hint">{t('auth.usernameHint')}</div>
               </div>
               <div className="field">
+                <label htmlFor="edit-bio">{t('account.bio')}</label>
+                <textarea
+                  id="edit-bio"
+                  className="text-input"
+                  rows={3}
+                  maxLength={150}
+                  placeholder={t('account.bioPlaceholder')}
+                  value={editBio}
+                  disabled={editBusy}
+                  onChange={(e) => setEditBio(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="edit-gender">{t('account.gender')}</label>
+                <select
+                  id="edit-gender"
+                  className="text-input"
+                  value={editGender}
+                  disabled={editBusy}
+                  onChange={(e) =>
+                    setEditGender(e.target.value as Gender | '')
+                  }
+                >
+                  <option value="">{t('account.genderNotSet')}</option>
+                  <option value="female">{t('account.genderFemale')}</option>
+                  <option value="male">{t('account.genderMale')}</option>
+                  <option value="other">{t('account.genderOther')}</option>
+                  <option value="prefer_not_to_say">
+                    {t('account.genderPreferNotToSay')}
+                  </option>
+                </select>
+              </div>
+              <div className="field">
                 <label htmlFor="edit-phone">{t('account.phone')}</label>
                 <input
                   id="edit-phone"
@@ -1221,6 +1262,19 @@ function AccountScreen({
           {profile?.is_creator && <span className="verified-check">✓</span>}
         </h2>
         {profile?.username && <p>@{profile.username}</p>}
+        {profile?.bio && <p>{profile.bio}</p>}
+        {profile?.gender && (
+          <p>
+            {t('account.gender')}:{' '}
+            {profile.gender === 'female'
+              ? t('account.genderFemale')
+              : profile.gender === 'male'
+                ? t('account.genderMale')
+                : profile.gender === 'other'
+                  ? t('account.genderOther')
+                  : t('account.genderPreferNotToSay')}
+          </p>
+        )}
         <p>{user?.email}</p>
         {profile?.phone && <p>{profile.phone}</p>}
         {profile?.is_creator && (
