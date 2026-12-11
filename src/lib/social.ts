@@ -214,6 +214,8 @@ export interface UserPost {
   author_id: string
   wall_user_id: string | null
   text: string
+  /** Object path in the public `post-photos` bucket, or null. */
+  photo_path: string | null
   created_at: string
   updated_at: string
 }
@@ -320,6 +322,7 @@ export async function createPost(
   myId: string,
   text: string,
   wallUserId: string | null,
+  photoPath: string | null = null,
 ): Promise<UserPost> {
   const client = requireClient()
   const { data, error } = await client
@@ -328,6 +331,7 @@ export async function createPost(
       author_id: myId,
       wall_user_id: wallUserId,
       text: text.trim(),
+      photo_path: photoPath,
     })
     .select()
     .single()
@@ -338,6 +342,93 @@ export async function createPost(
 export async function deletePost(postId: number): Promise<void> {
   const client = requireClient()
   const { error } = await client.from('user_posts').delete().eq('id', postId)
+  if (error) throw error
+}
+
+// ---------- Post + story photos (public `post-photos` bucket) ----------
+
+export const POST_PHOTOS_BUCKET = 'post-photos'
+export const POST_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
+/** Public URL for a post/story photo object path. */
+export function postPhotoUrl(path: string | null | undefined): string | null {
+  if (!path) return null
+  const client = requireClient()
+  return client.storage.from(POST_PHOTOS_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
+/** Upload one image for a post or a story; returns the stored object path. */
+export async function uploadPostPhoto(
+  userId: string,
+  file: File,
+  kind: 'post' | 'story',
+): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('not-image')
+  if (file.size > POST_PHOTO_MAX_BYTES) throw new Error('too-big')
+  const client = requireClient()
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const path = `${userId}/${kind}-${Date.now()}.${ext}`
+  const { error } = await client.storage
+    .from(POST_PHOTOS_BUCKET)
+    .upload(path, file, { upsert: false, contentType: file.type })
+  if (error) throw error
+  return path
+}
+
+export async function deletePostPhoto(path: string): Promise<void> {
+  const client = requireClient()
+  await client.storage.from(POST_PHOTOS_BUCKET).remove([path])
+}
+
+// ---------- Stories (user_stories, shown for 24h) ----------
+
+export interface UserStory {
+  id: string
+  user_id: string
+  photo_path: string
+  caption: string | null
+  created_at: string
+}
+
+/** Stories from the last 24h by me + people I follow (accepted). */
+export async function listStories(myId: string): Promise<UserStory[]> {
+  const client = requireClient()
+  const followed = await listFollowedIds(myId)
+  const authors = Array.from(new Set([myId, ...followed]))
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const { data, error } = await client
+    .from('user_stories')
+    .select('*')
+    .in('user_id', authors)
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  return (data ?? []) as UserStory[]
+}
+
+export async function createStory(
+  myId: string,
+  photoPath: string,
+  caption: string | null,
+): Promise<UserStory> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('user_stories')
+    .insert({
+      user_id: myId,
+      photo_path: photoPath,
+      caption: caption?.trim() || null,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as UserStory
+}
+
+export async function deleteStory(storyId: string): Promise<void> {
+  const client = requireClient()
+  const { error } = await client.from('user_stories').delete().eq('id', storyId)
   if (error) throw error
 }
 

@@ -5,15 +5,18 @@
 // Requests list. Follow-request notifications surface in the header bell
 // (Shell) and as a banner here naming the requester.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../lib/lang'
 import {
   approveRequest,
   createGroup,
   createPost,
+  createStory,
   declineRequest,
   deleteGroup,
   deletePost,
+  deletePostPhoto,
+  deleteStory,
   dmPeerId,
   followUser,
   getOrCreateDmThread,
@@ -28,7 +31,9 @@ import {
   listOutgoingPending,
   listRecentDmMessages,
   listRecentGroupMessages,
+  listStories,
   listWallPosts,
+  postPhotoUrl,
   removeGroupMember,
   addGroupMember,
   countFollowers,
@@ -39,12 +44,15 @@ import {
   unfollowUser,
   unlikePost,
   updateGroup,
+  uploadPostPhoto,
+  POST_PHOTO_MAX_BYTES,
   type DmThread,
   type FeedPost,
   type FollowRequestRow,
   type FollowRelation,
   type PublicProfile,
   type UserGroup,
+  type UserStory,
 } from '../lib/social'
 import SocialChat, { chatPreviewText } from './SocialChat'
 import type { ChatMessage } from '../lib/social'
@@ -58,6 +66,327 @@ type View =
   | { name: 'groupChat'; group: UserGroup }
   | { name: 'groupDetail'; group: UserGroup }
   | { name: 'requests' }
+
+// Shared photo picker for post / wall / story composers: one image, max
+// 5 MB, with a preview. The parent uploads the file when publishing.
+function usePhotoPicker() {
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [errorKey, setErrorKey] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  const choose = (f: File | undefined) => {
+    if (!f) return
+    if (!f.type.startsWith('image/')) {
+      setErrorKey('social.photoNotImage')
+      return
+    }
+    if (f.size > POST_PHOTO_MAX_BYTES) {
+      setErrorKey('social.photoTooBig')
+      return
+    }
+    setErrorKey(null)
+    if (preview) URL.revokeObjectURL(preview)
+    setFile(f)
+    setPreview(URL.createObjectURL(f))
+  }
+
+  const clear = () => {
+    setFile(null)
+    if (preview) URL.revokeObjectURL(preview)
+    setPreview(null)
+    if (inputRef.current) inputRef.current.value = ''
+  }
+
+  return { file, preview, errorKey, inputRef, choose, clear }
+}
+
+function PhotoPickerUI({ picker }: { picker: ReturnType<typeof usePhotoPicker> }) {
+  const { t } = useLang()
+  return (
+    <div>
+      {picker.errorKey && <div className="error-box">{t(picker.errorKey)}</div>}
+      <input
+        ref={picker.inputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => picker.choose(e.target.files?.[0])}
+      />
+      {picker.preview ? (
+        <div>
+          <img className="post-photo-preview" src={picker.preview} alt="" />
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => picker.clear()}
+          >
+            {t('social.removePhoto')}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn secondary"
+          onClick={() => picker.inputRef.current?.click()}
+        >
+          📷 {t('social.addPhoto')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Stories tray: one circle per person with a story from the last 24h
+// (mine first, with a + to add one), tap a circle to watch their stories.
+function StoriesTray({ userId }: { userId: string }) {
+  const { t } = useLang()
+  const [stories, setStories] = useState<UserStory[]>([])
+  const [authors, setAuthors] = useState<Map<string, PublicProfile>>(new Map())
+  const [loading, setLoading] = useState(true)
+  const [composing, setComposing] = useState(false)
+  const [viewerUserId, setViewerUserId] = useState<string | null>(null)
+
+  async function load(): Promise<void> {
+    setLoading(true)
+    try {
+      const list = await listStories(userId)
+      setStories(list)
+      const ids = Array.from(new Set(list.map((s) => s.user_id)))
+      if (ids.length > 0) {
+        const profiles = await getPublicProfiles(ids)
+        setAuthors(new Map(profiles.map((p) => [p.id, p])))
+      } else {
+        setAuthors(new Map())
+      }
+    } catch {
+      /* tray is best-effort; the feed still works without it */
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
+
+  const byUser = new Map<string, UserStory[]>()
+  for (const s of stories) {
+    const arr = byUser.get(s.user_id) ?? []
+    arr.push(s)
+    byUser.set(s.user_id, arr)
+  }
+  const userIds = [userId, ...[...byUser.keys()].filter((id) => id !== userId)]
+
+  return (
+    <div className="card">
+      <div className="story-tray">
+        {userIds.map((id) => {
+          const mine = id === userId
+          const mineStories = byUser.get(id) ?? []
+          const first = mineStories[0]
+          const author = authors.get(id)
+          const photo = first ? postPhotoUrl(first.photo_path) : null
+          return (
+            <button
+              key={id}
+              type="button"
+              className="story-circle-btn"
+              onClick={() => {
+                if (mine && mineStories.length === 0) setComposing(true)
+                else if (mineStories.length > 0) setViewerUserId(id)
+                else setComposing(true)
+              }}
+            >
+              <span className={`story-ring ${mineStories.length > 0 ? 'has-story' : ''}`}>
+                {photo ? (
+                  <img className="story-thumb" src={photo} alt="" />
+                ) : (
+                  <span className="story-thumb-placeholder">
+                    {(author?.display_name ?? '?').slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                {mine && <span className="story-add-badge">+</span>}
+              </span>
+              <span className="story-name">
+                {mine ? t('social.yourStory') : (author?.display_name ?? t('social.unknownUser'))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {loading && <p className="muted">{t('common.loading')}</p>}
+      {composing && (
+        <StoryComposer
+          userId={userId}
+          onDone={() => {
+            setComposing(false)
+            void load()
+          }}
+          onCancel={() => setComposing(false)}
+        />
+      )}
+      {viewerUserId && (
+        <StoryViewer
+          userId={userId}
+          stories={byUser.get(viewerUserId) ?? []}
+          author={authors.get(viewerUserId)}
+          onClose={() => setViewerUserId(null)}
+          onChanged={() => {
+            setViewerUserId(null)
+            void load()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function StoryComposer({
+  userId,
+  onDone,
+  onCancel,
+}: {
+  userId: string
+  onDone: () => void
+  onCancel: () => void
+}) {
+  const { t } = useLang()
+  const picker = usePhotoPicker()
+  const [caption, setCaption] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [errorKey, setErrorKey] = useState<string | null>(null)
+
+  async function publish(): Promise<void> {
+    if (!picker.file || busy) return
+    setBusy(true)
+    setErrorKey(null)
+    try {
+      const path = await uploadPostPhoto(userId, picker.file, 'story')
+      await createStory(userId, path, caption || null)
+      onDone()
+    } catch {
+      setErrorKey('common.saveError')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      {errorKey && <div className="error-box">{t(errorKey)}</div>}
+      <PhotoPickerUI picker={picker} />
+      <div className="field" style={{ marginTop: 8 }}>
+        <input
+          className="text-input"
+          type="text"
+          value={caption}
+          maxLength={200}
+          placeholder={t('social.storyCaption')}
+          aria-label={t('social.storyCaption')}
+          onChange={(e) => setCaption(e.target.value)}
+        />
+      </div>
+      <button
+        type="button"
+        className="btn"
+        disabled={busy || !picker.file}
+        onClick={() => void publish()}
+      >
+        {t('social.publishStory')}
+      </button>
+      <button type="button" className="btn ghost" onClick={onCancel}>
+        {t('common.cancel')}
+      </button>
+    </div>
+  )
+}
+
+function StoryViewer({
+  userId,
+  stories,
+  author,
+  onClose,
+  onChanged,
+}: {
+  userId: string
+  stories: UserStory[]
+  author: PublicProfile | undefined
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const { t } = useLang()
+  const [index, setIndex] = useState(0)
+  const [deleting, setDeleting] = useState(false)
+  const story = stories[index]
+  if (!story) return null
+  const mine = story.user_id === userId
+  const photo = postPhotoUrl(story.photo_path)
+
+  async function handleDelete(): Promise<void> {
+    if (!mine) return
+    if (!deleting) {
+      setDeleting(true)
+      return
+    }
+    try {
+      await deleteStory(story.id)
+      if (story.photo_path) void deletePostPhoto(story.photo_path)
+      onChanged()
+    } catch {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <div className="story-viewer" role="dialog" aria-label={author?.display_name ?? ''}>
+      <div className="story-viewer-top">
+        <span className="story-viewer-author">
+          {author?.display_name ?? t('social.unknownUser')}
+          {author?.is_creator && <span className="verified-check">✓</span>}
+        </span>
+        <button type="button" className="story-viewer-close" onClick={onClose} aria-label={t('common.close')}>
+          ✕
+        </button>
+      </div>
+      {photo && <img className="story-viewer-photo" src={photo} alt="" />}
+      {story.caption && <p className="story-viewer-caption">{story.caption}</p>}
+      <div className="story-viewer-nav">
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={index === 0}
+          onClick={() => {
+            setIndex((i) => Math.max(0, i - 1))
+            setDeleting(false)
+          }}
+        >
+          ‹
+        </button>
+        <span className="muted">
+          {index + 1} / {stories.length}
+        </span>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={index === stories.length - 1}
+          onClick={() => {
+            setIndex((i) => Math.min(stories.length - 1, i + 1))
+            setDeleting(false)
+          }}
+        >
+          ›
+        </button>
+      </div>
+      {mine && (
+        <button type="button" className="btn danger" onClick={() => void handleDelete()}>
+          {deleting ? t('common.confirmDelete') : t('social.deleteStory')}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export default function SocialTab({
   userId,
@@ -394,7 +723,10 @@ function PostCard({
           {t('social.postedOnWall')}
         </p>
       )}
-      <p className="post-text">{post.text}</p>
+      {post.text && <p className="post-text">{post.text}</p>}
+      {post.photo_path && postPhotoUrl(post.photo_path) && (
+        <img className="post-photo" src={postPhotoUrl(post.photo_path) ?? ''} alt="" />
+      )}
       <div className="row-between">
         <button type="button" className="link-btn" onClick={() => void toggleLike()}>
           {liked ? '❤️' : '🤍'} {count}
@@ -406,7 +738,10 @@ function PostCard({
             onClick={() => {
               if (deleting) {
                 void deletePost(post.id)
-                  .then(() => onDeleted(post.id))
+                  .then(() => {
+                    if (post.photo_path) void deletePostPhoto(post.photo_path)
+                    onDeleted(post.id)
+                  })
                   .catch(() => setDeleting(false))
               } else {
                 setDeleting(true)
@@ -437,6 +772,7 @@ function FeedView({
   const [error, setError] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const picker = usePhotoPicker()
 
   async function load(): Promise<void> {
     setLoading(true)
@@ -465,12 +801,16 @@ function FeedView({
 
   async function handlePost(): Promise<void> {
     const value = text.trim()
-    if (!value || value.length > 500 || busy) return
+    // Text or photo (or both); a photo-only post has empty text.
+    if ((!value && !picker.file) || value.length > 500 || busy) return
     setBusy(true)
     try {
-      const created = await createPost(userId, value, null)
+      let photoPath: string | null = null
+      if (picker.file) photoPath = await uploadPostPhoto(userId, picker.file, 'post')
+      const created = await createPost(userId, value, null, photoPath)
       setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false }, ...prev])
       setText('')
+      picker.clear()
     } finally {
       setBusy(false)
     }
@@ -496,6 +836,7 @@ function FeedView({
 
   return (
     <div>
+      <StoriesTray userId={userId} />
       <div className="card">
         <div className="field">
           <textarea
@@ -508,10 +849,11 @@ function FeedView({
             onChange={(e) => setText(e.target.value)}
           />
         </div>
+        <PhotoPickerUI picker={picker} />
         <button
           type="button"
           className="btn"
-          disabled={busy || !text.trim()}
+          disabled={busy || (!text.trim() && !picker.file)}
           onClick={() => void handlePost()}
         >
           {t('social.publish')}
@@ -1340,6 +1682,7 @@ function ProfileView({
   const [error, setError] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const picker = usePhotoPicker()
   const chevron = lang === 'ar' ? '›' : '‹'
 
   async function load(): Promise<void> {
@@ -1389,12 +1732,15 @@ function ProfileView({
 
   async function handleWallPost(): Promise<void> {
     const value = text.trim()
-    if (!value || value.length > 500 || busy || !profile) return
+    if ((!value && !picker.file) || value.length > 500 || busy || !profile) return
     setBusy(true)
     try {
-      const created = await createPost(userId, value, profile.id)
+      let photoPath: string | null = null
+      if (picker.file) photoPath = await uploadPostPhoto(userId, picker.file, 'post')
+      const created = await createPost(userId, value, profile.id, photoPath)
       setPosts((prev) => [{ ...created, likeCount: 0, likedByMe: false }, ...prev])
       setText('')
+      picker.clear()
     } finally {
       setBusy(false)
     }
@@ -1480,10 +1826,11 @@ function ProfileView({
                   onChange={(e) => setText(e.target.value)}
                 />
               </div>
+              <PhotoPickerUI picker={picker} />
               <button
                 type="button"
                 className="btn"
-                disabled={busy || !text.trim()}
+                disabled={busy || (!text.trim() && !picker.file)}
                 onClick={() => void handleWallPost()}
               >
                 {t('social.publish')}
