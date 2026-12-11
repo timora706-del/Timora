@@ -639,7 +639,9 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
   border-radius: 999px;
   padding: 3px 8px;
 }
-.verified-check { color: var(--c-main); font-weight: 800; }
+/* Verification check: always the classic verified blue, in every theme —
+ * never the theme colour, so the mark reads as "verified" everywhere. */
+.verified-check { color: #1D9BF0; font-weight: 800; }
 
 /* ---------- AI Chat (full-screen tab) ---------- */
 .ai-chat {
