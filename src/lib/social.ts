@@ -17,6 +17,7 @@ export interface PublicProfile {
   username: string | null
   avatar_path: string | null
   is_creator: boolean
+  is_verified: boolean
   visibility: Visibility
   bio: string | null
   gender: Gender | null
@@ -856,6 +857,89 @@ export async function signedPhotoUrl(path: string): Promise<string | null> {
     .createSignedUrl(path, 3600)
   if (error || !data) return null
   return data.signedUrl
+}
+
+// ---------- Account verification requests ----------
+// Anyone can ask for the gold check (Settings → My account). Requests
+// land in `verification_requests`; only the creator account can list
+// and review them, through the SECURITY DEFINER RPCs
+// list_verification_requests / review_verification_request. Approving
+// sets profiles.is_verified — the Creator/Professional pills stay
+// tied to is_creator only.
+
+export type VerificationStatus = 'pending' | 'approved' | 'rejected'
+
+export interface VerificationRequest {
+  id: number
+  user_id: string
+  message: string
+  status: VerificationStatus
+  created_at: string
+  reviewed_at: string | null
+}
+
+/** My latest verification request, or null if I never sent one. */
+export async function getMyVerificationRequest(
+  myId: string,
+): Promise<VerificationRequest | null> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('verification_requests')
+    .select('*')
+    .eq('user_id', myId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return (data as VerificationRequest | null) ?? null
+}
+
+export async function requestVerification(
+  myId: string,
+  message: string,
+): Promise<VerificationRequest> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('verification_requests')
+    .insert({ user_id: myId, message: message.trim() })
+    .select()
+    .single()
+  if (error) throw error
+  return data as VerificationRequest
+}
+
+export interface VerificationRequestAdmin {
+  id: number
+  user_id: string
+  display_name: string
+  username: string | null
+  avatar_path: string | null
+  message: string
+  status: VerificationStatus
+  created_at: string
+}
+
+/** Creator only — the RPC raises 'not allowed' for anyone else. */
+export async function listVerificationRequests(): Promise<
+  VerificationRequestAdmin[]
+> {
+  const client = requireClient()
+  const { data, error } = await client.rpc('list_verification_requests')
+  if (error) throw error
+  return (data ?? []) as VerificationRequestAdmin[]
+}
+
+/** Creator only — approve grants the gold check (is_verified). */
+export async function reviewVerificationRequest(
+  requestId: number,
+  approve: boolean,
+): Promise<void> {
+  const client = requireClient()
+  const { error } = await client.rpc('review_verification_request', {
+    request_id: requestId,
+    approve,
+  })
+  if (error) throw error
 }
 
 // ---------- Stickers (24-pack, emoji — no storage needed) ----------

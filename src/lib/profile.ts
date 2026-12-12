@@ -32,6 +32,10 @@ export interface Profile {
   profile_type: ProfileType
   visibility: Visibility
   is_creator: boolean
+  /** Gold check granted through an approved verification request.
+   *  Separate from is_creator (Creator/Professional pills). Never
+   *  written by the client — only the review RPC sets it. */
+  is_verified: boolean
   username: string | null
   privacy_accepted_at: string | null
   created_at: string
@@ -182,7 +186,11 @@ export async function saveSettings(
 
 export async function saveProfile(
   userId: string,
-  patch: Partial<Omit<Profile, 'id' | 'created_at' | 'updated_at'>>,
+  // is_creator / is_verified are never client-writable: the creator flag
+  // is set server-side only, verification only via the review RPC.
+  patch: Partial<
+    Omit<Profile, 'id' | 'created_at' | 'updated_at' | 'is_creator' | 'is_verified'>
+  >,
 ): Promise<void> {
   if (!supabase) return
   const { error } = await supabase.from('profiles').update(patch).eq('id', userId)

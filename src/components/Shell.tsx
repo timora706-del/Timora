@@ -14,11 +14,17 @@ import {
 import {
   approveRequest,
   declineRequest,
+  getMyVerificationRequest,
   getPublicProfiles,
   listIncomingRequests,
+  listVerificationRequests,
+  requestVerification,
+  reviewVerificationRequest,
   searchProfiles,
   type FollowRequestRow,
   type PublicProfile,
+  type VerificationRequest,
+  type VerificationRequestAdmin,
 } from '../lib/social'
 import {
   deviceTimezone,
@@ -203,7 +209,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         <img className="logo-mark" src="/timora-logo.svg" alt="Timora" />
         <div className="app-title">
           {t('app.name')}
-          {profile?.is_creator && <span className="verified-check">✓</span>}
+          {(profile?.is_creator || profile?.is_verified) && <span className="verified-check">✓</span>}
         </div>
         <button
           type="button"
@@ -371,7 +377,7 @@ function NotificationsSheet({
                   >
                     <span className="person-name">
                       {p?.display_name ?? r.follower_id}
-                      {p?.is_creator && <span className="verified-check">✓</span>}
+                      {(p?.is_creator || p?.is_verified) && <span className="verified-check">✓</span>}
                     </span>
                     {p?.username && (
                       <span className="person-handle">@{p.username}</span>
@@ -431,7 +437,7 @@ function NotificationsSheet({
   )
 }
 
-type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders' | 'assistant' | 'account'
+type SettingsView = 'menu' | 'language' | 'appearance' | 'themes' | 'reminders' | 'assistant' | 'account' | 'verification'
 
 function SettingsScreen({
   night,
@@ -580,6 +586,10 @@ function SettingsScreen({
     return <AccountScreen onBack={() => setView('menu')} startInEdit />
   }
 
+  if (view === 'verification') {
+    return <VerificationRequestsScreen onBack={() => setView('menu')} />
+  }
+
   const theme = getTheme(themeId)
   const bars: { view: SettingsView; icon: string; title: string; value: string }[] = [
     {
@@ -621,6 +631,15 @@ function SettingsScreen({
       value: assistantNameOf(settings),
     },
   ]
+  // Creator only: review account-verification requests.
+  if (profile?.is_creator) {
+    bars.push({
+      view: 'verification',
+      icon: '🛡️',
+      title: t('verification.requestsTitle'),
+      value: '',
+    })
+  }
 
   return (
     <div>
@@ -1258,6 +1277,7 @@ function AccountScreen({
             </>
           )}
         </div>
+        <VerificationCard />
       </div>
     )
   }
@@ -1275,7 +1295,7 @@ function AccountScreen({
         )}
         <h2>
           {profile?.display_name ?? user?.email}
-          {profile?.is_creator && <span className="verified-check">✓</span>}
+          {(profile?.is_creator || profile?.is_verified) && <span className="verified-check">✓</span>}
         </h2>
         {profile?.username && <p>@{profile.username}</p>}
         {profile?.bio && <p>{profile.bio}</p>}
@@ -1297,6 +1317,8 @@ function AccountScreen({
           {t('account.editDetails')}
         </button>
       </div>
+
+      <VerificationCard />
 
       <div className="card">
         <h2>{t('auth.profileType')}</h2>
@@ -1410,6 +1432,260 @@ function AccountScreen({
       >
         {confirmLogout ? t('account.logOutConfirm') : t('auth.signOut')}
       </button>
+    </div>
+  )
+}
+
+// Account verification (Settings → My account): anyone can ask for the
+// gold check. Verified (or creator) accounts see their verified state;
+// a pending request shows "under review"; otherwise a button opens the
+// request form. A rejected request can be sent again.
+function VerificationCard() {
+  const { t } = useLang()
+  const { user, profile } = useAuth()
+  const [request, setRequest] = useState<VerificationRequest | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [showForm, setShowForm] = useState(false)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sendError, setSendError] = useState(false)
+
+  const verified = Boolean(profile?.is_creator || profile?.is_verified)
+
+  const load = async () => {
+    if (!user) return
+    setLoading(true)
+    setLoadError(false)
+    try {
+      setRequest(await getMyVerificationRequest(user.id))
+    } catch {
+      setLoadError(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!verified) void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, verified])
+
+  const send = async () => {
+    if (!user || !message.trim()) return
+    setBusy(true)
+    setSendError(false)
+    try {
+      const created = await requestVerification(user.id, message)
+      setRequest(created)
+      setShowForm(false)
+      setMessage('')
+    } catch {
+      setSendError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>{t('verification.title')}</h2>
+      {verified ? (
+        <p>
+          <span className="verified-check">✓</span> {t('verification.verified')}
+        </p>
+      ) : loading ? (
+        <p className="muted">{t('common.loading')}</p>
+      ) : loadError ? (
+        <>
+          <div className="error-box">{t('common.loadError')}</div>
+          <button type="button" className="btn secondary" onClick={() => void load()}>
+            {t('common.retry')}
+          </button>
+        </>
+      ) : request?.status === 'pending' ? (
+        <p className="muted">{t('verification.pending')}</p>
+      ) : showForm ? (
+        <>
+          {sendError && <div className="error-box">{t('common.saveError')}</div>}
+          <div className="field">
+            <label htmlFor="verification-message">{t('verification.hint')}</label>
+            <textarea
+              id="verification-message"
+              className="text-input"
+              rows={4}
+              maxLength={500}
+              placeholder={t('verification.placeholder')}
+              value={message}
+              disabled={busy}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn mt-8"
+            disabled={busy || !message.trim()}
+            onClick={() => void send()}
+          >
+            {t('verification.send')}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={busy}
+            onClick={() => {
+              setShowForm(false)
+              setSendError(false)
+            }}
+          >
+            {t('common.cancel')}
+          </button>
+        </>
+      ) : (
+        <>
+          {request?.status === 'rejected' && (
+            <p className="muted">{t('verification.rejected')}</p>
+          )}
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => setShowForm(true)}
+          >
+            {t('verification.request')}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+// Creator only (Settings → Verification requests): every request with
+// Approve / Reject on the pending ones. The RPCs refuse non-creators,
+// so this screen is also hidden from everyone else.
+function VerificationRequestsScreen({ onBack }: { onBack: () => void }) {
+  const { t, lang } = useLang()
+  const [rows, setRows] = useState<VerificationRequestAdmin[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [actionError, setActionError] = useState(false)
+
+  const load = async () => {
+    setLoading(true)
+    setError(false)
+    try {
+      setRows(await listVerificationRequests())
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const review = async (id: number, approve: boolean) => {
+    setBusyId(id)
+    setActionError(false)
+    try {
+      await reviewVerificationRequest(id, approve)
+      await load()
+    } catch {
+      setActionError(true)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const statusLabel = (status: VerificationRequestAdmin['status']) =>
+    status === 'pending'
+      ? t('verification.statusPending')
+      : status === 'approved'
+        ? t('verification.statusApproved')
+        : t('verification.statusRejected')
+
+  return (
+    <div>
+      <button type="button" className="link-btn" onClick={onBack}>
+        {lang === 'ar' ? '›' : '‹'} {t('common.back')}
+      </button>
+      <div className="card">
+        <h2>{t('verification.requestsTitle')}</h2>
+        {actionError && <div className="error-box">{t('common.saveError')}</div>}
+        {loading ? (
+          <p className="muted">{t('common.loading')}</p>
+        ) : error ? (
+          <>
+            <div className="error-box">{t('common.loadError')}</div>
+            <button type="button" className="btn secondary" onClick={() => void load()}>
+              {t('common.retry')}
+            </button>
+          </>
+        ) : rows.length === 0 ? (
+          <p className="muted">{t('verification.none')}</p>
+        ) : (
+          rows.map((r) => {
+            const initials = r.display_name
+              .split(' ')
+              .map((w) => w[0])
+              .filter(Boolean)
+              .slice(0, 2)
+              .join('')
+              .toUpperCase()
+            return (
+              <div key={r.id} className="person-row" style={{ alignItems: 'flex-start' }}>
+                {r.avatar_path && avatarUrl(r.avatar_path) ? (
+                  <img
+                    className="lb-row-avatar"
+                    src={avatarUrl(r.avatar_path) as string}
+                    alt=""
+                  />
+                ) : (
+                  <span className="lb-row-emoji">{initials}</span>
+                )}
+                <span className="person-info" style={{ cursor: 'default' }}>
+                  <span className="person-name">{r.display_name}</span>
+                  {r.username && (
+                    <span className="person-handle">@{r.username}</span>
+                  )}
+                  <span>{r.message}</span>
+                  <span className="person-handle">
+                    {new Date(r.created_at).toLocaleDateString(
+                      lang === 'ar' ? 'ar' : lang === 'fr' ? 'fr' : 'en',
+                    )}{' '}
+                    · <span className="chip">{statusLabel(r.status)}</span>
+                  </span>
+                  {r.status === 'pending' && (
+                    <span className="row-actions" style={{ marginTop: 8 }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ width: 'auto', padding: '10px 14px' }}
+                        disabled={busyId === r.id}
+                        onClick={() => void review(r.id, true)}
+                      >
+                        {t('social.approve')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        style={{ width: 'auto', padding: '10px 14px' }}
+                        disabled={busyId === r.id}
+                        onClick={() => void review(r.id, false)}
+                      >
+                        {t('social.decline')}
+                      </button>
+                    </span>
+                  )}
+                </span>
+              </div>
+            )
+          })
+        )}
+      </div>
     </div>
   )
 }

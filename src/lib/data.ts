@@ -910,6 +910,7 @@ export interface PublicBoardRow {
   username: string | null
   avatar_path: string | null
   is_creator: boolean
+  is_verified: boolean
   points: number
   weekly_points: number
   level: number

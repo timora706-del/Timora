@@ -38,6 +38,7 @@ interface BoardRow {
   weeklyPoints: number
   isOwner: boolean
   isCreator: boolean
+  isVerified: boolean
   entryId?: number
 }
 
@@ -122,6 +123,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
       weeklyPoints: r.weekly_points,
       isOwner: r.user_id === userId,
       isCreator: r.is_creator,
+      isVerified: r.is_verified,
     })),
     ...entries.map((e) => ({
       key: `entry-${e.id}`,
@@ -132,6 +134,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
       weeklyPoints: 0,
       isOwner: false,
       isCreator: false,
+      isVerified: false,
       entryId: e.id,
     })),
   ].sort((a, b) => b.points - a.points)
@@ -243,7 +246,12 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
             <div className="lb-certificate-title">
               {t('leaderboard.starCertificate')}
             </div>
-            <div className="lb-certificate-name">{starRow.display_name}</div>
+            <div className="lb-certificate-name">
+              {starRow.display_name}
+              {(starRow.is_creator || starRow.is_verified) && (
+                <span className="verified-check">✓</span>
+              )}
+            </div>
             <p>
               {weekStart} · {starRow.weekly_points}{' '}
               {t('leaderboard.weeklyPoints')}
@@ -271,7 +279,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
               )}
               <div className="lb-podium-name">
                 {row.name}
-                {row.isCreator && <span className="verified-check">✓</span>}
+                {(row.isCreator || row.isVerified) && <span className="verified-check">✓</span>}
               </div>
               <div className="lb-podium-points">{row.points}</div>
             </div>
@@ -296,7 +304,7 @@ export default function LeaderboardTab({ userId }: { userId: string }) {
               <span className="lb-row-name">
                 {row.name}
                 {row.isOwner && ` (${t('leaderboard.you')})`}
-                {row.isCreator && <span className="verified-check">✓</span>}
+                {(row.isCreator || row.isVerified) && <span className="verified-check">✓</span>}
               </span>
               <span className="lb-row-points">{row.points}</span>
               {!row.isOwner && row.entryId !== undefined && (

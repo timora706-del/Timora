@@ -349,7 +349,7 @@ function StoryViewer({
       <div className="story-viewer-top">
         <span className="story-viewer-author">
           {author?.display_name ?? t('social.unknownUser')}
-          {author?.is_creator && <span className="verified-check">✓</span>}
+          {(author?.is_creator || author?.is_verified) && <span className="verified-check">✓</span>}
         </span>
         <button type="button" className="story-viewer-close" onClick={onClose} aria-label={t('common.close')}>
           ✕
@@ -592,12 +592,19 @@ export default function SocialTab({
 
 function CreatorMarks({ profile }: { profile: PublicProfile }) {
   const { t } = useLang()
-  if (!profile.is_creator) return null
+  // The gold check shows for the creator and for verified accounts;
+  // the Creator / Professional pills are creator-only.
+  if (!profile.is_creator && !profile.is_verified) return null
   return (
     <span>
-      <span className="verified-check">✓</span>{' '}
-      <span className="badge-creator">★ {t('creator.badge')}</span>{' '}
-      <span className="badge-professional">{t('creator.professional')}</span>
+      <span className="verified-check">✓</span>
+      {profile.is_creator && (
+        <>
+          {' '}
+          <span className="badge-creator">★ {t('creator.badge')}</span>{' '}
+          <span className="badge-professional">{t('creator.professional')}</span>
+        </>
+      )}
     </span>
   )
 }
@@ -700,6 +707,7 @@ function PostCard({
     Map<string, PublicProfile>
   >(new Map())
   const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [commentsError, setCommentsError] = useState(false)
   const [commentText, setCommentText] = useState('')
   const [sendingComment, setSendingComment] = useState(false)
   const [commentCount, setCommentCount] = useState(post.commentCount)
@@ -721,6 +729,7 @@ function PostCard({
     const next = !showComments
     setShowComments(next)
     if (!next || commentsLoaded) return
+    setCommentsError(false)
     try {
       const rows = await listComments(post.id)
       setComments(rows)
@@ -731,7 +740,7 @@ function PostCard({
         setCommentAuthors(new Map(profiles.map((p) => [p.id, p])))
       }
     } catch {
-      setShowComments(false)
+      setCommentsError(true)
     }
   }
 
@@ -739,6 +748,7 @@ function PostCard({
     const text = commentText.trim()
     if (!text || sendingComment) return
     setSendingComment(true)
+    setCommentsError(false)
     try {
       const created = await addComment(post.id, userId, text)
       setComments((prev) => [...prev, created])
@@ -750,6 +760,8 @@ function PostCard({
           setCommentAuthors((prev) => new Map(prev).set(userId, mine))
         }
       }
+    } catch {
+      setCommentsError(true)
     } finally {
       setSendingComment(false)
     }
@@ -774,7 +786,7 @@ function PostCard({
       >
         <span className="post-author-name">
           {author?.display_name ?? t('social.unknownUser')}
-          {author?.is_creator && <span className="verified-check">✓</span>}
+          {(author?.is_creator || author?.is_verified) && <span className="verified-check">✓</span>}
         </span>
         {author?.username && (
           <span className="post-author-handle">@{author.username}</span>
@@ -825,6 +837,9 @@ function PostCard({
       </div>
       {showComments && (
         <div className="post-comments">
+          {commentsError && (
+            <div className="error-box">{t('common.loadError')}</div>
+          )}
           {comments.map((c) => {
             const ca = commentAuthors.get(c.user_id)
             const canDelete = c.user_id === userId || post.author_id === userId
@@ -836,7 +851,7 @@ function PostCard({
                   onClick={() => onOpenProfile(c.user_id)}
                 >
                   {ca?.display_name ?? t('social.unknownUser')}
-                  {ca?.is_creator && <span className="verified-check">✓</span>}
+                  {(ca?.is_creator || ca?.is_verified) && <span className="verified-check">✓</span>}
                 </button>
                 <p className="comment-text">{c.text}</p>
                 {canDelete && (
@@ -1107,7 +1122,7 @@ function PeopleView({
             >
               <span className="person-name">
                 {p.display_name}
-                {p.is_creator && <span className="verified-check">✓</span>}
+                {(p.is_creator || p.is_verified) && <span className="verified-check">✓</span>}
               </span>
               {p.username && <span className="person-handle">@{p.username}</span>}
               {p.visibility === 'private' && (
@@ -1141,7 +1156,7 @@ function PeopleView({
               >
                 <span className="person-name">
                   {p.display_name}
-                  {p.is_creator && <span className="verified-check">✓</span>}
+                  {(p.is_creator || p.is_verified) && <span className="verified-check">✓</span>}
                 </span>
                 {p.username && <span className="person-handle">@{p.username}</span>}
               </button>
@@ -1681,7 +1696,7 @@ function GroupDetailView({
               <span className="person-name">
                 {m.display_name}
                 {m.id === group.owner_id && ` (${t('social.groupOwner')})`}
-                {m.is_creator && <span className="verified-check">✓</span>}
+                {(m.is_creator || m.is_verified) && <span className="verified-check">✓</span>}
               </span>
               {m.username && <span className="person-handle">@{m.username}</span>}
             </span>
@@ -2082,7 +2097,7 @@ function RequestsView({
                     >
                       <span className="person-name">
                         {p?.display_name ?? t('social.unknownUser')}
-                        {p?.is_creator && <span className="verified-check">✓</span>}
+                        {(p?.is_creator || p?.is_verified) && <span className="verified-check">✓</span>}
                       </span>
                       {p?.username && (
                         <span className="person-handle">@{p.username}</span>
@@ -2128,7 +2143,7 @@ function RequestsView({
                     >
                       <span className="person-name">
                         {p?.display_name ?? t('social.unknownUser')}
-                        {p?.is_creator && <span className="verified-check">✓</span>}
+                        {(p?.is_creator || p?.is_verified) && <span className="verified-check">✓</span>}
                       </span>
                       {p?.username && (
                         <span className="person-handle">@{p.username}</span>
