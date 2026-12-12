@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   clearSnoozeForTask,
   createTask,
@@ -20,6 +20,7 @@ import type {
   TaskPriority,
 } from '../lib/data'
 import { useLang } from '../lib/lang'
+import { playNotificationChime } from '../lib/chime'
 
 const CATEGORIES: TaskCategory[] = [
   'etude',
@@ -270,9 +271,10 @@ function TaskFormSheet({ userId, task, onClose, onSaved }: TaskFormSheetProps) {
 interface TodayTabProps {
   userId: string
   refreshKey?: number
+  remindersOn?: boolean
 }
 
-export default function TodayTab({ userId, refreshKey }: TodayTabProps) {
+export default function TodayTab({ userId, refreshKey, remindersOn = true }: TodayTabProps) {
   const { t } = useLang()
   const [tasks, setTasks] = useState<Task[]>([])
   const [snoozes, setSnoozes] = useState<SnoozedReminder[]>([])
@@ -374,6 +376,24 @@ export default function TodayTab({ userId, refreshKey }: TodayTabProps) {
     if (snoozedUntilByTask.has(x.id)) return true
     return timeToMinutes(rt) > nowMin
   })
+
+  // In-app sound: chime when a reminder newly comes due while the app
+  // is open (the alarm banner appearing). Tasks already due when the
+  // tab first loads don't chime.
+  const prevDueIds = useRef<Set<number> | null>(null)
+  const dueIdsKey = due.map((x) => x.id).join(',')
+  useEffect(() => {
+    const ids = new Set(dueIdsKey ? dueIdsKey.split(',').map(Number) : [])
+    if (prevDueIds.current !== null && remindersOn) {
+      for (const id of ids) {
+        if (!prevDueIds.current.has(id)) {
+          playNotificationChime()
+          break
+        }
+      }
+    }
+    prevDueIds.current = ids
+  }, [dueIdsKey, remindersOn])
 
   return (
     <div>

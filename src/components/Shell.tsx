@@ -35,6 +35,16 @@ import {
   subscribePush,
   unsubscribePush,
 } from '../lib/push'
+import {
+  disableNativePush,
+  enableNativePush,
+  initNativePush,
+  isNativeApp,
+  nativePushError,
+  nativePushPermission,
+  nativePushSubscribed,
+} from '../lib/nativePush'
+import { playNotificationChime } from '../lib/chime'
 import TodayTab from './TodayTab'
 import WeekTab from './WeekTab'
 import StudyTab from './StudyTab'
@@ -131,6 +141,26 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
       window.clearInterval(id)
     }
   }, [user, tab, routineRefreshKey])
+
+  // Native Android app: register for FCM push after sign-in (asks the
+  // system permission once if never asked) and keep the token stored
+  // for this account. No-op on the web.
+  const remindersEnabled = settings?.reminders_enabled ?? true
+  useEffect(() => {
+    if (!user) return
+    void initNativePush(user.id, remindersEnabled)
+  }, [user?.id, remindersEnabled])
+
+  // In-app sound: chime when a NEW follow request arrives while the app
+  // is open (not for requests that were already waiting at sign-in).
+  const prevRequestCount = useRef<number | null>(null)
+  useEffect(() => {
+    const count = pendingRequests.length
+    if (prevRequestCount.current !== null && count > prevRequestCount.current) {
+      if (remindersEnabled) playNotificationChime()
+    }
+    prevRequestCount.current = count
+  }, [pendingRequests.length, remindersEnabled])
 
   const openNotifications = () => {
     if (!user) return
@@ -247,7 +277,11 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           />
         ) : tab === 'today' && user ? (
           <>
-            <TodayTab userId={user.id} refreshKey={routineRefreshKey} />
+            <TodayTab
+              userId={user.id}
+              refreshKey={routineRefreshKey}
+              remindersOn={remindersEnabled}
+            />
             <RoutinePanel
               userId={user.id}
               date={todayStr()}
@@ -667,18 +701,21 @@ function SettingsScreen({
   )
 }
 
-// Reminders: in-app reminders on/off + real phone notifications (Web Push).
-// Enabling asks the browser for permission, creates the push subscription
-// and stores it in Supabase; the test button asks the timora-push Edge
-// Function to send one notification to this user's devices. Phone
-// notifications also arrive when Timora is closed; in-app reminders only
-// work while the app is open.
+// Reminders: in-app reminders on/off + real phone notifications.
+// Web: Web Push subscription. Native Android app: FCM registration
+// (lib/nativePush) — Web Push cannot work in the WebView. Either way
+// the test button asks the timora-push Edge Function to send one
+// notification to this user's devices. Phone notifications also arrive
+// when Timora is closed; in-app reminders only work while it is open.
 function RemindersScreen({ onBack }: { onBack: () => void }) {
   const { t, lang } = useLang()
   const { user, settings, refreshProfile } = useAuth()
+  const native = isNativeApp()
   const [remindersOn, setRemindersOn] = useState(settings?.reminders_enabled ?? true)
-  const [supported] = useState(isPushSupported())
-  const [permission, setPermission] = useState(pushPermission())
+  const [supported] = useState(native || isPushSupported())
+  const [permission, setPermission] = useState<string>(
+    native ? 'default' : pushPermission(),
+  )
   const [subscribed, setSubscribed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -689,9 +726,22 @@ function RemindersScreen({ onBack }: { onBack: () => void }) {
   // the server can compute reminder times in local time.
   useEffect(() => {
     let cancelled = false
-    void getPushSubscription().then((sub) => {
-      if (!cancelled) setSubscribed(Boolean(sub))
-    })
+    if (native) {
+      void nativePushPermission().then((p) => {
+        if (!cancelled) setPermission(p)
+      })
+      if (user) {
+        void nativePushSubscribed(user.id).then((on) => {
+          if (!cancelled) setSubscribed(on)
+        })
+      }
+      const lastError = nativePushError()
+      if (lastError) setError(`${t('settings.pushEnableFailed')} (${lastError})`)
+    } else {
+      void getPushSubscription().then((sub) => {
+        if (!cancelled) setSubscribed(Boolean(sub))
+      })
+    }
     if (user) {
       const tz = deviceTimezone()
       if (tz && settings?.timezone !== tz) {
@@ -720,17 +770,24 @@ function RemindersScreen({ onBack }: { onBack: () => void }) {
     setBusy(true)
     setNote('')
     setError('')
-    const res = await subscribePush(user.id)
-    setPermission(pushPermission())
+    const res = native
+      ? await enableNativePush(user.id)
+      : await subscribePush(user.id)
+    setPermission(native ? await nativePushPermission() : pushPermission())
     if (res.ok) {
       setSubscribed(true)
       setNote(t('settings.pushEnabledNote'))
     } else if (res.reason === 'denied') {
-      setError(t('settings.pushDenied'))
+      setError(t(native ? 'settings.pushDeniedNative' : 'settings.pushDenied'))
     } else if (res.reason === 'unsupported') {
       setError(t('settings.pushUnsupported'))
     } else {
-      setError(t('settings.pushEnableFailed'))
+      const detail = native ? nativePushError() : ''
+      setError(
+        detail
+          ? `${t('settings.pushEnableFailed')} (${detail})`
+          : t('settings.pushEnableFailed'),
+      )
     }
     setBusy(false)
   }
@@ -738,9 +795,10 @@ function RemindersScreen({ onBack }: { onBack: () => void }) {
   async function handleDisable(): Promise<void> {
     if (!user) return
     setBusy(true)
-    await unsubscribePush(user.id)
+    if (native) await disableNativePush(user.id)
+    else await unsubscribePush(user.id)
     setSubscribed(false)
-    setPermission(pushPermission())
+    setPermission(native ? await nativePushPermission() : pushPermission())
     setNote('')
     setBusy(false)
   }
@@ -788,7 +846,9 @@ function RemindersScreen({ onBack }: { onBack: () => void }) {
         <p className="muted">{t('settings.phoneNotificationsHint')}</p>
         {!supported && <div className="error-box">{t('settings.pushUnsupported')}</div>}
         {supported && permission === 'denied' && !subscribed && (
-          <div className="error-box">{t('settings.pushDenied')}</div>
+          <div className="error-box">
+            {t(native ? 'settings.pushDeniedNative' : 'settings.pushDenied')}
+          </div>
         )}
         {supported && subscribed && (
           <p>{t('settings.pushOn')}</p>
