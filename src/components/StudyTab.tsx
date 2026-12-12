@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLang } from '../lib/lang'
+import {
+  applyFocusDuration,
+  getFocusTimerState,
+  pauseFocus,
+  resumeFocus,
+  startFocus as startFocusTimer,
+  stopFocus as stopFocusTimer,
+  subscribeFocusTimer,
+} from '../lib/focusTimer'
 import StudyAssistant from './StudyAssistant'
 import {
   STUDENT_KINDS,
   WORKER_KINDS,
   addDaysStr,
-  createFocusSession,
   createHabit,
   createLesson,
   createPlace,
@@ -41,8 +49,6 @@ interface StudyTabProps {
   userId: string
   profileType: 'student' | 'worker'
 }
-
-type FocusPhase = 'idle' | 'running' | 'paused' | 'finished'
 
 interface ProgressData {
   tasksDone: number
@@ -114,14 +120,15 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
   const [lessonStatus, setLessonStatus] = useState<LessonStatus>('a_faire')
 
   // ---------- Focus ----------
-  const [durationMinutes, setDurationMinutes] = useState(25)
+  // Timer state lives in a module store (lib/focusTimer) so a running
+  // session survives tab switches and chimes when it ends.
+  const focus = useSyncExternalStore(subscribeFocusTimer, getFocusTimerState)
+  const durationMinutes = focus.durationMinutes
+  const remainingSeconds = focus.remainingSeconds
+  const focusPhase = focus.phase
+  const focusSaved = focus.saved
   const [customMinutes, setCustomMinutes] = useState('25')
-  const [remainingSeconds, setRemainingSeconds] = useState(25 * 60)
-  const [focusPhase, setFocusPhase] = useState<FocusPhase>('idle')
-  const [focusSaved, setFocusSaved] = useState(false)
   const [todayFocus, setTodayFocus] = useState(0)
-  const sessionMinutesRef = useRef(25)
-  const focusSavedRef = useRef(false)
 
   // ---------- Hobbies ----------
   const [habits, setHabits] = useState<Habit[]>([])
@@ -214,62 +221,36 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
   }, [loadAll])
 
   // ---------- Focus timer ----------
+  // When a session finishes and is saved (possibly while this tab was
+  // unmounted), refresh today's total and progress.
+  const prevFocusSaved = useRef(focusSaved)
   useEffect(() => {
-    if (focusPhase !== 'running') return
-    const id = window.setInterval(() => {
-      setRemainingSeconds((prev) => Math.max(0, prev - 1))
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [focusPhase])
+    if (focusSaved && !prevFocusSaved.current) {
+      void refreshTodayFocus()
+      void refreshProgress()
+    }
+    prevFocusSaved.current = focusSaved
+  }, [focusSaved, refreshTodayFocus, refreshProgress])
 
   useEffect(() => {
-    if (focusPhase !== 'running' || remainingSeconds !== 0 || focusSavedRef.current) return
-    focusSavedRef.current = true
-    setFocusPhase('finished')
-    const minutes = sessionMinutesRef.current
-    createFocusSession(userId, minutes, null)
-      .then(() => {
-        setFocusSaved(true)
-        return refreshTodayFocus()
-      })
-      .then(() => refreshProgress())
-      .catch(() => setSaveError(true))
-  }, [focusPhase, remainingSeconds, userId, refreshTodayFocus, refreshProgress])
+    if (focus.saveError) setSaveError(true)
+  }, [focus.saveError])
 
   const applyDuration = (minutes: number) => {
-    setDurationMinutes(minutes)
     setCustomMinutes(String(minutes))
-    if (focusPhase === 'idle' || focusPhase === 'finished') {
-      setRemainingSeconds(minutes * 60)
-    }
+    applyFocusDuration(minutes)
   }
 
   const handleCustomMinutes = (value: string) => {
     setCustomMinutes(value)
     const parsed = parseInt(value, 10)
     if (!Number.isNaN(parsed)) {
-      const clamped = Math.min(480, Math.max(1, parsed))
-      setDurationMinutes(clamped)
-      if (focusPhase === 'idle' || focusPhase === 'finished') {
-        setRemainingSeconds(clamped * 60)
-      }
+      applyFocusDuration(Math.min(480, Math.max(1, parsed)))
     }
   }
 
-  const startFocus = () => {
-    focusSavedRef.current = false
-    setFocusSaved(false)
-    sessionMinutesRef.current = durationMinutes
-    setRemainingSeconds(durationMinutes * 60)
-    setFocusPhase('running')
-  }
-
-  const stopFocus = () => {
-    focusSavedRef.current = false
-    setFocusSaved(false)
-    setFocusPhase('idle')
-    setRemainingSeconds(durationMinutes * 60)
-  }
+  const startFocus = () => startFocusTimer(userId)
+  const stopFocus = () => stopFocusTimer()
 
   // ---------- Lessons ----------
   const openNewLesson = () => {
@@ -571,7 +552,7 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
                 ? t('focus.ready')
                 : focusPaused
                   ? t('focus.pause')
-                  : `${sessionMinutesRef.current} ${t('focus.min')}`}
+                  : `${focus.sessionMinutes} ${t('focus.min')}`}
             </span>
           </div>
         </div>
@@ -613,11 +594,11 @@ export default function StudyTab({ userId, profileType }: StudyTabProps) {
 
         <div style={{ display: 'flex', gap: 8 }}>
           {focusRunning ? (
-            <button type="button" className="btn" onClick={() => setFocusPhase('paused')}>
+            <button type="button" className="btn" onClick={pauseFocus}>
               {t('focus.pause')}
             </button>
           ) : focusPaused ? (
-            <button type="button" className="btn" onClick={() => setFocusPhase('running')}>
+            <button type="button" className="btn" onClick={resumeFocus}>
               {t('focus.resume')}
             </button>
           ) : (

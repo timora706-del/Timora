@@ -6,11 +6,15 @@ import { getTheme, THEMES, type ThemeId } from '../lib/themes'
 import { assistantNameOf, avatarUrl, AVATAR_MAX_BYTES, DEFAULT_ASSISTANT_NAME, deleteAvatar, genderLabel, saveProfile, saveSettings, uploadAvatar, type Gender, type ProfileType } from '../lib/profile'
 import {
   countRemainingToday,
+  listSnoozes,
   listTasksForDay,
+  nowTimeStr,
   reminderTimeOf,
+  timeToMinutes,
   todayStr,
   type Task,
 } from '../lib/data'
+import { setFocusRemindersEnabled } from '../lib/focusTimer'
 import {
   approveRequest,
   declineRequest,
@@ -151,6 +155,73 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
     void initNativePush(user.id, remindersEnabled)
   }, [user?.id, remindersEnabled])
 
+  // Focus Mode end-of-session chime follows the same setting.
+  useEffect(() => {
+    setFocusRemindersEnabled(remindersEnabled)
+  }, [remindersEnabled])
+
+  // In-app sound: chime when a task reminder newly comes due while the
+  // app is open, whichever tab is showing (the alarm banner itself
+  // lives in Today). Snooze expiry counts too: the task becomes due
+  // again. Tasks already due at sign-in don't chime. Checked on the
+  // same 30 s poll as the header bell.
+  const prevDueIds = useRef<Set<number> | null>(null)
+  const remindersEnabledRef = useRef(remindersEnabled)
+  remindersEnabledRef.current = remindersEnabled
+  useEffect(() => {
+    if (!user) {
+      prevDueIds.current = null
+      return
+    }
+    let mounted = true
+    const checkDue = () => {
+      void Promise.all([
+        listTasksForDay(user.id, todayStr()),
+        listSnoozes(user.id).catch(() => []),
+      ])
+        .then(([tasks, snoozes]) => {
+          if (!mounted) return
+          const snoozed = new Set(
+            snoozes
+              .filter((s) => new Date(s.snoozed_until).getTime() > Date.now())
+              .map((s) => s.task_id),
+          )
+          const nowMin = timeToMinutes(nowTimeStr())
+          const ids = new Set(
+            tasks
+              .filter((x) => {
+                const rt = reminderTimeOf(x)
+                return (
+                  !x.done &&
+                  rt !== null &&
+                  timeToMinutes(rt) <= nowMin &&
+                  !snoozed.has(x.id)
+                )
+              })
+              .map((x) => x.id),
+          )
+          if (prevDueIds.current !== null && remindersEnabledRef.current) {
+            for (const id of ids) {
+              if (!prevDueIds.current.has(id)) {
+                playNotificationChime()
+                break
+              }
+            }
+          }
+          prevDueIds.current = ids
+        })
+        .catch(() => {
+          /* due check is best-effort */
+        })
+    }
+    checkDue()
+    const id = window.setInterval(checkDue, 30000)
+    return () => {
+      mounted = false
+      window.clearInterval(id)
+    }
+  }, [user])
+
   // In-app sound: chime when a NEW follow request arrives while the app
   // is open (not for requests that were already waiting at sign-in).
   const prevRequestCount = useRef<number | null>(null)
@@ -277,11 +348,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
           />
         ) : tab === 'today' && user ? (
           <>
-            <TodayTab
-              userId={user.id}
-              refreshKey={routineRefreshKey}
-              remindersOn={remindersEnabled}
-            />
+            <TodayTab userId={user.id} refreshKey={routineRefreshKey} />
             <RoutinePanel
               userId={user.id}
               date={todayStr()}
@@ -295,7 +362,7 @@ export default function Shell({ night, onNight, themeId, onThemeId }: ShellProps
         ) : tab === 'leaderboard' && user ? (
           <LeaderboardTab userId={user.id} />
         ) : tab === 'social' && user ? (
-          <SocialTab userId={user.id} requestsNonce={socialRequestsNonce} />
+          <SocialTab userId={user.id} requestsNonce={socialRequestsNonce} remindersOn={remindersEnabled} />
         ) : (
           <TabPlaceholder tab={tab} />
         )}

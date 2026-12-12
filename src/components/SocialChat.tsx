@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../lib/lang'
+import { playNotificationChime } from '../lib/chime'
 import {
   STICKERS,
   deleteDmMessage,
@@ -28,6 +29,8 @@ interface SocialChatProps {
   subtitle?: string
   /** Sender display names for group messages (id -> name). */
   senderNames?: Map<string, string>
+  /** Chime when a new message from someone else arrives. */
+  remindersOn?: boolean
   onBack: () => void
 }
 
@@ -49,6 +52,7 @@ export default function SocialChat({
   title,
   subtitle,
   senderNames,
+  remindersOn = true,
   onBack,
 }: SocialChatProps) {
   const { t, lang } = useLang()
@@ -67,12 +71,23 @@ export default function SocialChat({
   const fileRef = useRef<HTMLInputElement | null>(null)
   const chevron = lang === 'ar' ? '›' : '‹'
 
+  // In-app sound: chime when a new message from someone else arrives
+  // while the chat is open (not for the initial load or own messages).
+  const knownMessageIds = useRef<Set<number> | null>(null)
+
   async function load(): Promise<void> {
     try {
       const rows =
         kind === 'dm'
           ? await listDmMessages(threadId as number)
           : await listGroupMessages(groupId as number)
+      if (knownMessageIds.current !== null && remindersOn) {
+        const known = knownMessageIds.current
+        if (rows.some((m) => !known.has(m.id) && m.sender_id !== userId)) {
+          playNotificationChime()
+        }
+      }
+      knownMessageIds.current = new Set(rows.map((m) => m.id))
       setMessages(rows)
       setError(false)
     } catch {
@@ -84,6 +99,7 @@ export default function SocialChat({
 
   useEffect(() => {
     setLoading(true)
+    knownMessageIds.current = null
     void load()
     const id = window.setInterval(() => void load(), 15000)
     return () => window.clearInterval(id)

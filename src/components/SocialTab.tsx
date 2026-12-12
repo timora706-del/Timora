@@ -396,9 +396,11 @@ function StoryViewer({
 export default function SocialTab({
   userId,
   requestsNonce,
+  remindersOn = true,
 }: {
   userId: string
   requestsNonce?: number
+  remindersOn?: boolean
 }) {
   const { t } = useLang()
   const [view, setView] = useState<View>({ name: 'main' })
@@ -445,6 +447,7 @@ export default function SocialTab({
     return (
       <SocialChat
         userId={userId}
+        remindersOn={remindersOn}
         kind="dm"
         threadId={view.threadId}
         title={view.peer.display_name}
@@ -458,6 +461,7 @@ export default function SocialTab({
     return (
       <GroupChatView
         userId={userId}
+        remindersOn={remindersOn}
         group={view.group}
         onBack={() => setView({ name: 'main' })}
       />
@@ -1763,10 +1767,12 @@ function GroupDetailView({
 function GroupChatView({
   userId,
   group,
+  remindersOn = true,
   onBack,
 }: {
   userId: string
   group: UserGroup
+  remindersOn?: boolean
   onBack: () => void
 }) {
   const [senderNames, setSenderNames] = useState<Map<string, string>>(new Map())
@@ -1786,6 +1792,7 @@ function GroupChatView({
   return (
     <SocialChat
       userId={userId}
+      remindersOn={remindersOn}
       kind="group"
       groupId={group.id}
       title={`${group.emoji ?? '👥'} ${group.name}`}
