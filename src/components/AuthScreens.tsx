@@ -5,6 +5,7 @@ import type { Language } from '../lib/i18n'
 import type { ProfileType } from '../lib/profile'
 import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
 import OtpCode from './OtpCode'
+import DownloadAppButton from './DownloadAppButton'
 
 // Auth screens for Timora: sign-in, sign-up (with @username + Student/Worker
 // choice), forgot password, 6-box OTP code, new password.
@@ -193,6 +194,7 @@ function SignInScreen({
           {t('auth.signUp')}
         </button>
       </div>
+      <DownloadAppButton variant="auth" />
     </>
   )
 }

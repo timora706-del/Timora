@@ -285,6 +285,13 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
   min-height: 44px;
 }
 .btn.danger { background: #D92D20; color: #fff; }
+a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
 
 .link-btn {
   background: none;
@@ -393,6 +400,7 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .settings-bar .bar-title { font-weight: 700; font-size: 15px; }
 .settings-bar .bar-value { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .settings-bar .bar-chevron { color: var(--text-dim); flex: none; }
+a.settings-bar { text-decoration: none; }
 
 /* ---------- Theme palette cards ---------- */
 .theme-grid {

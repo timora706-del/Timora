@@ -43,6 +43,7 @@ import AiChatTab from './AiChatTab'
 import SocialTab from './SocialTab'
 import RoutinePanel from './RoutinePanel'
 import HCaptchaField, { type HCaptchaFieldHandle } from './HCaptchaField'
+import DownloadAppButton from './DownloadAppButton'
 
 // App shell: fixed header (logo, bell, avatar), bottom-dock navigation,
 // tab placeholders for phase 1, Settings (language / appearance / themes)
@@ -660,6 +661,7 @@ function SettingsScreen({
             <span className="bar-chevron">{chevron}</span>
           </button>
         ))}
+        <DownloadAppButton variant="settings" />
       </div>
     </div>
   )
